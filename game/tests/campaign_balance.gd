@@ -90,7 +90,7 @@ func play_saga_route(chapter: Dictionary, leader: String, episode: Dictionary, s
 				print("ROUTE loss %s / %s / %d at %s (round %d)" % [chapter["id"], leader, seed_value, id, battle.round_num])
 				return false
 			run["credits"] += 50
-			run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, battle.players[0].base.damage)
+			run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, battle.players[0].base)
 			run["fights"] += 1
 			run["deck"].append_array(node.get("pickups", [node["pickup"]] if node.has("pickup") else []))
 			var rewards := CampaignRun.roll_rewards(run, chapter, node, lib)

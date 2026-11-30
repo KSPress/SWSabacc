@@ -376,7 +376,7 @@ func simulate_death_star_run(chapter: Dictionary) -> void:
 				if battle.winner != 0:
 					print("  Death Star route seed %d fell at %s" % [seed_value, id])
 					break
-				run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, battle.players[0].base.damage)
+				run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, battle.players[0].base)
 				run["fights"] += 1
 				run["deck"].append_array(node.get("pickups", []))
 				var offers := CampaignRun.roll_rewards(run, chapter, node, lib)
@@ -732,7 +732,7 @@ func test_spotlight_runs(runs := 4) -> void:
 						else:
 							break
 					check(m.is_over(), "%s battle finished" % n["type"])
-					SpotlightRun.on_battle_end(run, nid, m.winner == 0, m.players[0].base.damage, lib)
+					SpotlightRun.on_battle_end(run, nid, m.winner == 0, m.players[0].base.carryover_damage(int(run["base_max"]), int(run["base_damage"]), true), lib)
 					var rw: Dictionary = run.get("pending_reward", {})
 					if run["status"] == "active":
 						for c in rw.get("cards", []).slice(0, int(rw.get("picks", 1))):

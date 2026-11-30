@@ -3888,7 +3888,10 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				return DONE
 			var uids: Array = []
 			for c in ps.hand:
-				uids.append(c.uid)
+				if p != 1 or not c.flags.get("hunt_target", false):
+					uids.append(c.uid)
+			if uids.is_empty():
+				return DONE
 			if op == "_setup_resources":
 				var n := mini(int(e.get("n", 2)), uids.size())
 				if n <= 0:

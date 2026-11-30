@@ -442,21 +442,28 @@ func _resolve_event(n: Dictionary, choice: Dictionary) -> void:
 	if _resolving or int(choice.get("cost", 0)) > int(run.get("credits", 0)):
 		return
 	var e := CampaignRun.event_effect(run, n, choice)
+	var reveal := choice.has("answer")
 	if e.get("battle", false):
 		run["pending_event_battle"] = n["id"]
 		Save.set_run(run)
-		CampaignFlow.start_node(chapter, n)
+		if reveal:
+			_panel.close()
+			_resolving = true
+			preload("res://ui/kit/event_choice_cards.gd").announce(self, n["title"],
+				e.get("message", "The patrol intercepts you."), func(): CampaignFlow.start_node(chapter, n), true, "Fight")
+		else:
+			CampaignFlow.start_node(chapter, n)
 		return
 	if choice.has("pick"):
 		var kind: String = choice["pick"]
 		_show_deck(_event_candidates(kind), func(id: String):
 			e["remove_id" if kind == "upgrade" else "experience_id"] = id
-			_finish_simple(n, e), "Choose an upgrade to trade" if kind == "upgrade" else "Choose a droid for the oil bath")
+			_finish_simple(n, e, reveal), "Choose an upgrade to trade" if kind == "upgrade" else "Choose a droid for the oil bath")
 		return
 	if e.has("remove_card"):
-		_remove_card_then(n)
+		_remove_card_then(n, reveal)
 		return
-	_finish_simple(n, e)
+	_finish_simple(n, e, reveal)
 
 
 func _event_candidates(kind: String) -> Array:
@@ -466,7 +473,7 @@ func _event_candidates(kind: String) -> Array:
 			data.get("type") == "unit" and "droid" in data.get("traits", [])))
 
 
-func _finish_simple(n: Dictionary, e: Dictionary) -> void:
+func _finish_simple(n: Dictionary, e: Dictionary, reveal := false) -> void:
 	var cost := int(e.get("cost", 0))
 	if _resolving or cost > int(run.get("credits", 0)):
 		return
@@ -477,12 +484,24 @@ func _finish_simple(n: Dictionary, e: Dictionary) -> void:
 		upgrades[e["upgrade"]] = ["experience"]
 		run["card_upgrades"] = upgrades
 	var msg := CampaignRun.apply_effect(run, chapter, e)
-	if int(run.get("base_damage", 0)) >= CampaignRun.max_base_hp(run, chapter):
-		var payout := CampaignFlow.cash_out(run)
-		Router.go("chapter", {"chapter_id": chapter["id"], "failed": true, "payout": payout})
+	if reveal and cost > 0:
+		msg = ("%d run credits spent. " % cost + msg).strip_edges()
+	var failed := int(run.get("base_damage", 0)) >= CampaignRun.max_base_hp(run, chapter)
+	var next := {"chapter_id": chapter["id"]}
+	if failed:
+		next.merge({"failed": true, "payout": CampaignFlow.cash_out(run)})
+	else:
+		CampaignRun.complete_node(run, n["id"])
+		Save.set_run(run)
+	if reveal:
+		if is_instance_valid(_panel):
+			_panel.close()
+		preload("res://ui/kit/event_choice_cards.gd").announce(self, n["title"], msg,
+			func(): Router.go("chapter", next), failed or int(e.get("base_damage", 0)) > 0 or int(e.get("base_hp_bonus", 0)) < 0)
 		return
-	CampaignRun.complete_node(run, n["id"])
-	Save.set_run(run)
+	if failed:
+		Router.go("chapter", next)
+		return
 	Sfx.play("deploy")
 	if msg != "":
 		Fx.banner(self, n.get("title", ""), Sabacc.C_GOLD, msg)
@@ -490,10 +509,10 @@ func _finish_simple(n: Dictionary, e: Dictionary) -> void:
 	Router.go("chapter", {"chapter_id": chapter["id"]})
 
 
-func _remove_card_then(n: Dictionary) -> void:
+func _remove_card_then(n: Dictionary, reveal := false) -> void:
 	_show_deck(run["deck"], func(id: String):
 		run["deck"].erase(id)
-		_finish_simple(n, {}))
+		_finish_simple(n, {"message": "Removed %s from your deck." % CardDB.card(id).get("name", id)}, reveal))
 
 
 ## Deck viewer; with `pick` set, tapping a card selects it. Reflows on rotation.

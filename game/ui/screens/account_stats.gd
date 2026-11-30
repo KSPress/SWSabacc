@@ -1,5 +1,12 @@
 extends ScreenBase
 
+const HEATMAP_WEEKS := 12
+const MODE_NAMES := {"campaigns": "Campaigns", "battles": "Battles", "conquest": "Galactic Conquest", "mini_games": "Mini Games"}
+const MODE_COLORS := {"campaigns": Color("#e8bd54"), "battles": Color("#ad5243"),
+	"conquest": Color("#36b5b6"), "mini_games": Color("#9c81cc")}
+const ASPECT_COLORS := {"vigilance": Color("#3297e3"), "command": Color("#5ba664"),
+	"aggression": Color("#e34c49"), "cunning": Color("#e7be4b")}
+
 var _scroll: ScrollContainer
 
 
@@ -13,6 +20,7 @@ func build() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 12)
 	_scroll.add_child(content)
+	_add_daily_activity(content, stats["daily_play"])
 
 	var wins := int(stats["wins"])
 	var draws := int(stats["draws"])
@@ -92,6 +100,65 @@ func build() -> void:
 	_add_stat(content, "Total Boosters Purchased", str(packs_bought))
 
 
+func _add_daily_activity(content: VBoxContainer, days: Dictionary) -> void:
+	var section := UIKit.panel(Sabacc.C_PANEL, Sabacc.C_LINE)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 9)
+	section.add_child(column)
+	content.add_child(section)
+	var today := Progression.today()
+	var streak := Progression.daily_streak(today)
+	column.add_child(UIKit.label("%d-day play streak" % streak, 25))
+	var reward := UIKit.label("Earn 100 credits with your first completed game each day.", 17, Sabacc.C_DIM)
+	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(reward)
+	var grid := GridContainer.new()
+	grid.columns = HEATMAP_WEEKS
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	column.add_child(grid)
+	var detail := UIKit.label("", 18, Sabacc.C_TEXT)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(detail)
+	var legend := UIKit.label("Top half shows the mode. Bottom half shows the aspect. White glow marks Heroism. Dark shadow marks Villainy.", 16, Sabacc.C_DIM)
+	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(legend)
+	var weekday := int(Time.get_datetime_dict_from_datetime_string(today + "T00:00:00", true)["weekday"])
+	var today_column := HEATMAP_WEEKS - 1
+	for day in 7:
+		for week in HEATMAP_WEEKS:
+			var offset := (week - today_column) * 7 + day - weekday
+			var cell := DayCell.new()
+			grid.add_child(cell)
+			if offset > 0:
+				cell.hide_future()
+				continue
+			var date := Progression.play_date(today, offset)
+			var activity: Dictionary = days.get(date, {})
+			var modes: Dictionary = activity.get("modes", {})
+			var aspects: Dictionary = activity.get("aspects", {})
+			var favorite_mode := _favorite(modes, MODE_NAMES.keys())
+			var favorite_aspect := _favorite(aspects, ASPECT_COLORS.keys())
+			var alignment := signi(int(aspects.get("heroism", 0)) - int(aspects.get("villainy", 0)))
+			var summary := date + "  ·  No completed games"
+			if not activity.is_empty():
+				summary = "%s  ·  %s  ·  %s" % [date, MODE_NAMES.get(favorite_mode, "Played"),
+					favorite_aspect.capitalize() if not favorite_aspect.is_empty() else "No aspect played"]
+				if alignment != 0:
+					summary += "  ·  " + ("Heroism" if alignment > 0 else "Villainy")
+			cell.mode_tint = MODE_COLORS.get(favorite_mode, DayCell.EMPTY)
+			cell.aspect_tint = ASPECT_COLORS.get(favorite_aspect, DayCell.EMPTY)
+			cell.polarity = alignment
+			cell.today = offset == 0
+			cell.tooltip_text = summary
+			cell.accessibility_name = summary
+			cell.pressed.connect(func(): detail.text = summary)
+			cell.queue_redraw()
+			if cell.today:
+				detail.text = summary
+
+
 func _center_item(content: VBoxContainer, caption: String, item: Control) -> void:
 	var panel := UIKit.panel(Sabacc.C_PANEL, Sabacc.C_LINE)
 	var column := VBoxContainer.new()
@@ -133,6 +200,45 @@ func relayout(_p: bool, rect: Rect2) -> void:
 	var width := minf(760.0, rect.size.x)
 	_scroll.position.x = (rect.size.x - width) * 0.5
 	_scroll.size = Vector2(width, rect.size.y)
+
+class DayCell extends Button:
+	const EMPTY := Color("#253041")
+	var mode_tint := EMPTY
+	var aspect_tint := EMPTY
+	var polarity := 0
+	var today := false
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(29, 29)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for style in ["normal", "pressed", "hover", "disabled", "focus"]:
+			add_theme_stylebox_override(style, StyleBoxEmpty.new())
+		resized.connect(queue_redraw)
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+
+	func hide_future() -> void:
+		disabled = true
+		modulate.a = 0.0
+
+	func _draw() -> void:
+		var extent := minf(size.x, size.y) - 4.0
+		var tile := Rect2((size - Vector2.ONE * extent) * 0.5, Vector2.ONE * extent)
+		var nw := tile.position
+		var ne := Vector2(tile.end.x, tile.position.y)
+		var se := tile.end
+		var sw := Vector2(tile.position.x, tile.end.y)
+		if polarity > 0:
+			draw_rect(tile.grow(2.0), Color(1.0, 1.0, 1.0, 0.2))
+			draw_rect(tile.grow(1.0), Color(1.0, 1.0, 1.0, 0.68))
+		elif polarity < 0:
+			draw_rect(tile.grow(1.5), Color("#050609"))
+		draw_colored_polygon(PackedVector2Array([nw, ne, se]), mode_tint)
+		draw_colored_polygon(PackedVector2Array([nw, se, sw]), aspect_tint)
+		if today or has_focus():
+			draw_rect(tile.grow(1.0), Sabacc.C_TEXT, false, 1.0)
+
 
 class SaberRatio extends Control:
 	var wins := 0

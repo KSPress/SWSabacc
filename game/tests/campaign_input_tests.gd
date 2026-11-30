@@ -455,7 +455,7 @@ func _test_tatooine_route(chapter: Dictionary) -> void:
 	check(cfg["players"][0]["deck"].size() == 18 and not cfg["rules"].aspect_penalties, "Opening allies come from the deck and aspects cost nothing")
 	var m := Match.new()
 	m.setup(CardDB.lib, cfg)
-	var luke: CardInst = m.players[0].units[0]
+	var luke: CardInst = m.players[0].units.filter(func(card): return card.id == "HMW_208")[0]
 	m.exhaust(luke, false)
 	check(luke.exhausted and m.attack_targets(luke).is_empty(), "Luke remains incapacitated")
 	check(m.deal_damage(m.players[1].base, 99, luke) == 0, "Enemy base cannot bypass the survival objective")
@@ -480,7 +480,8 @@ func _test_tatooine_route(chapter: Dictionary) -> void:
 	var homestead := CampaignRun.node_by_id(chapter, "homestead")
 	m = Match.new()
 	m.setup(CardDB.lib, CampaignRun.match_config(run, chapter, homestead, {}))
-	check(m.players[0].units[0].upgrades.size() == 1, "Experience carries into the next battle on a starting unit")
+	var survivor: CardInst = m.players[0].units.filter(func(card): return card.id == "HMW_261")[0]
+	check(survivor.upgrades.size() == 1, "Experience carries into the next battle on a starting unit")
 	var duel := CampaignRun.node_by_id(chapter, "cantina_duel")
 	m = Match.new()
 	m.setup(CardDB.lib, CampaignRun.match_config(run, chapter, duel, {}))

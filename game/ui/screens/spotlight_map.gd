@@ -229,19 +229,20 @@ func _event_panel(mp: ModalPanel, id: String, n: Dictionary) -> void:
 		b.disabled = int(eff.get("credits", 0)) < 0 and int(run["credits"]) < -int(eff["credits"])
 		if eff.has("remove_card") and _removable_cards().is_empty():
 			b.disabled = true
+		var result_title: String = ev.get("title", n.get("title", "Event outcome")) if ch.has("answer") else ""
 		var choose := func():
 			mp.close()
 			if eff.has("remove_card"):
 				_pick_owned("Choose a card to trade away", func(cid):
 					if SpotlightRun.remove_card(run, cid):
-						_finish_effect(id, eff), _removable_cards())
+						_finish_effect(id, eff, result_title), _removable_cards())
 				return
 			if eff.has("upgrade_card"):
 				_pick_owned("Choose a card to upgrade (every copy gains it)", func(cid):
 					SpotlightRun.upgrade_card(run, cid, eff["upgrade_card"])
-					_finish_effect(id, eff))
+					_finish_effect(id, eff, result_title))
 				return
-			_finish_effect(id, eff)
+			_finish_effect(id, eff, result_title)
 		if ch.has("answer"):
 			if not answers:
 				answers = preload("res://ui/kit/event_choice_cards.gd").new()
@@ -253,13 +254,16 @@ func _event_panel(mp: ModalPanel, id: String, n: Dictionary) -> void:
 			mp.add(b)
 
 
-func _finish_effect(id: String, eff: Dictionary) -> void:
+func _finish_effect(id: String, eff: Dictionary, result_title := "") -> void:
 	var e := eff.duplicate()
 	e.erase("remove_card")
 	e.erase("upgrade_card")
 	var msg := SpotlightRun.apply_effect(run, e, CardDB.lib, SpotlightRun.rng_for(run, hash(id)))
 	_complete(id)
-	if msg != "":
+	if not result_title.is_empty():
+		preload("res://ui/kit/event_choice_cards.gd").announce(self, result_title, msg, func(): pass,
+			int(eff.get("damage", 0)) > 0)
+	elif msg != "":
 		Fx.banner(self, "Done", Sabacc.C_GOLD, msg)
 
 

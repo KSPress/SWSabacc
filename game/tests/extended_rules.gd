@@ -382,20 +382,21 @@ func test_death_star_saga() -> void:
 		"Leia's mandatory pickup comes immediately before the compactor")
 
 	var compactor := _saga_test_match(started, chapter, "garbage_compactor")
-	check(compactor.objective.target == null and compactor.players[1].units.size() == 1, "Compactor opens with Stormtroopers and no Dianoga")
+	var dianoga: CardInst = compactor.players[1].base
+	check(dianoga == compactor.objective.target and dianoga.is_commander() and dianoga.id == "HMW_155" \
+		and dianoga.max_hp() == 13 and dianoga.power() == 2, "The Dianoga opens as the commander with Experience")
 	compactor.end_round()
-	check(compactor.objective.target == null and not compactor.is_over(), "Compactor cannot be won by waiting two rounds")
 	compactor.end_round()
-	var dianoga: CardInst = compactor.objective.target
-	check(dianoga != null and dianoga.id == "HMW_155" and dianoga.max_hp() == 7 and dianoga.power() == 6,
-		"The boosted Dianoga appears in round three")
-	if dianoga:
-		compactor.return_to_hand(dianoga)
-		check(dianoga.in_play() and compactor.deal_damage(compactor.players[1].base, 100, null) == 0,
-			"The Dianoga must be defeated rather than removed or bypassed")
-		compactor.deal_damage(dianoga, dianoga.remaining_hp(), null)
-		compactor.pump()
-		check(compactor.winner == 0, "Defeating the Dianoga wins the compactor encounter")
+	check(not compactor.is_over() and compactor.objective.tentacles.size() == 2 and dianoga.max_hp() == 14,
+		"The Dianoga spawns tentacles and gains another Experience token during the encounter")
+	compactor.return_to_hand(dianoga)
+	check(dianoga.in_play(), "The Dianoga cannot be removed from the commander slot")
+	compactor.defeat(compactor.objective.tentacles[0])
+	compactor.pump()
+	check(not compactor.is_over(), "Defeating a tentacle leaves the encounter active")
+	compactor.deal_damage(dianoga, dianoga.remaining_hp(), null)
+	compactor.pump()
+	check(compactor.winner == 0, "Defeating the Dianoga wins the compactor encounter")
 
 	var finale := _saga_test_match(started, chapter, "boss")
 	var obi_wan: CardInst = finale.objective.obi_wan

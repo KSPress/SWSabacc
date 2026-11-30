@@ -115,8 +115,7 @@ static func on_match_end(params: Dictionary, m: Match) -> Dictionary:
 	run["credits"] = int(run.get("credits", 0)) + Progression.RUN_BATTLE
 	res["run_credits"] = Progression.RUN_BATTLE
 	if won:
-		run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, m.players[0].base.damage)
-		res["repaired"] = m.players[0].base.damage - run["base_damage"]
+		run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, m.players[0].base)
 		CampaignRun.complete_node(run, node["id"])
 		var pickups: Array = node.get("pickups", [node["pickup"]] if node.has("pickup") else [])
 		if not pickups.is_empty():

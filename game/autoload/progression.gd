@@ -9,6 +9,8 @@ const GM_START_CREDITS := 1000000
 const BATTLE_WIN := 100
 const BATTLE_LOSS := 50
 const RUN_BATTLE := 50
+const DAILY_PLAY_REWARD := 100
+const DAY_SECONDS := 86400
 const EMBLEM_CHANCE := 0.125
 const BACKGROUND_CHANCE := 0.05
 const SAGA_ART_CHANCE := 0.05
@@ -152,6 +154,53 @@ func track_match(winner: int, aspects: Array, leader_id: String, played_aspects 
 	for aspect in played_aspects:
 		totals[aspect] = int(totals.get(aspect, 0)) + int(played_aspects[aspect])
 	count_stat("leaders", leader_id)
+
+
+func today() -> String:
+	return Time.get_date_string_from_system()
+
+
+func play_date(date: String, offset: int) -> String:
+	var midnight := Time.get_unix_time_from_datetime_string(date + "T00:00:00")
+	return Time.get_date_string_from_unix_time(midnight + offset * DAY_SECONDS)
+
+
+func daily_streak(date := "") -> int:
+	if date.is_empty():
+		date = today()
+	var days: Dictionary = account_stats()["daily_play"]
+	var offset := 0 if days.has(date) else -1
+	var streak := 0
+	while days.has(play_date(date, offset)):
+		streak += 1
+		offset -= 1
+	return streak
+
+
+## Called once per completed game, including wins, losses and draws.
+func record_play(mode: String, played_aspects: Dictionary, date := "") -> int:
+	if date.is_empty():
+		date = today()
+	var category := "battles"
+	match mode:
+		"campaign", "spotlight": category = "campaigns"
+		"conquest": category = "conquest"
+		"sabacc_war": category = "mini_games"
+	var stats := account_stats()
+	var days: Dictionary = stats["daily_play"]
+	var first := not days.has(date)
+	var activity: Dictionary = days.get_or_add(date, {"modes": {}, "aspects": {}})
+	var modes: Dictionary = activity["modes"]
+	modes[category] = int(modes.get(category, 0)) + 1
+	var aspects: Dictionary = activity["aspects"]
+	for aspect in played_aspects:
+		aspects[aspect] = int(aspects.get(aspect, 0)) + int(played_aspects[aspect])
+	if first:
+		stats["credits_earned"] = int(stats["credits_earned"]) + DAILY_PLAY_REWARD
+		Save.data["credits"] = _account_credits() + DAILY_PLAY_REWARD
+	Save.write()
+	changed.emit()
+	return DAILY_PLAY_REWARD if first else 0
 
 
 func credits() -> int:

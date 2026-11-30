@@ -94,6 +94,8 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 			var s := 2.0 + (0.0 if a["a"] == "play_alt" else cost * 0.9)
 			match c.card_type():
 				"unit":
+					if c.flags.get("hunt_target", false):
+						s += 12.0
 					s += c.printed_power() * 0.4 + c.printed_hp() * 0.3 + c.keyword_list().size() * 0.4
 				"event":
 					s += _event_value(m, p, c) - 1.0

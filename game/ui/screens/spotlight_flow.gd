@@ -63,7 +63,8 @@ static func on_match_end(params: Dictionary, m: Match) -> Dictionary:
 	var r := run(params["deck_id"])
 	if r.is_empty() or r.get("status") != "active" or params["node_id"] in r.get("visited", []):
 		return {"deck_id": params["deck_id"]}
-	var res := SpotlightRun.on_battle_end(r, params["node_id"], m.winner == 0, m.players[0].base.damage, CardDB.lib)
+	var damage: int = m.players[0].base.carryover_damage(int(r["base_max"]), int(r["base_damage"]), true)
+	var res := SpotlightRun.on_battle_end(r, params["node_id"], m.winner == 0, damage, CardDB.lib)
 	if r["status"] == "dead":
 		res["summary"] = SpotlightRun.summary(r)
 		res["payout"] = finish(r)

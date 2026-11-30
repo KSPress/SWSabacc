@@ -18,8 +18,8 @@ static func create(cfg: Dictionary) -> Objective:
 			o = Duel.new()
 		"hunt":
 			o = Hunt.new()
-		"reinforcement_hunt":
-			o = ReinforcementHunt.new()
+		"dianoga_commander":
+			o = DianogaCommander.new()
 		"hangar_duel":
 			o = HangarDuel.new()
 		"clear_wave":
@@ -227,7 +227,27 @@ class Duel extends Objective:
 
 
 class Hunt extends Objective:
-	var killed := false
+	var _waiting: Array[CardInst] = []
+
+	func setup(m: Match) -> void:
+		var deck: Array = m.players[1].deck
+		for index in range(deck.size() - 1, -1, -1):
+			var card: CardInst = deck[index]
+			if card.id == params.get("target", ""):
+				card.flags["hunt_target"] = true
+				_waiting.append(card)
+				deck.remove_at(index)
+
+	func on_action_start(m: Match) -> void:
+		if _waiting.is_empty():
+			return
+		# Opening hands, mulligans and starting resources have all resolved.
+		var deck: Array = m.players[1].deck
+		var position := m.rng.randi_range(floori(deck.size() * 0.55), floori(deck.size() * 0.75))
+		for card in _waiting:
+			deck.insert(position, card)
+			position += 1
+		_waiting.clear()
 
 	func check(m: Match) -> int:
 		var id: String = params.get("target", "")
@@ -243,31 +263,43 @@ class Hunt extends Objective:
 		return "Hunt: %s" % params.get("target_name", "target")
 
 
-class ReinforcementHunt extends Objective:
+class DianogaCommander extends Objective:
 	var target: CardInst
-	var defeated := false
+	var tentacles: Array[CardInst] = []
+	var experience := 0
+
+	func setup(m: Match) -> void:
+		target = m._new_inst(params["target"], 1)
+		target.flags.merge({"scenario_commander": true, "objective_target": true})
+		target.command_hp = int(params.get("target_hp", 12))
+		target.data = target.data.merged({"power": 1}, true)
+		m.players[1].base = target
+		m._put_in_play(target, "ground", false, false)
+		m.attach_token(target, "experience", false)
+		experience = 1
 
 	func on_action_start(m: Match) -> void:
-		if target or m.round_num < int(params["rounds"]):
+		if not target.in_play() or m.round_num < 2:
 			return
-		target = m._new_inst(params["target"], 1)
-		target.flags["objective_target"] = true
-		target.mods.append({"h": int(params["target_hp"]) - target.printed_hp(), "p": int(params["target_power_bonus"]), "dur": "permanent"})
-		m._put_in_play(target, "ground", true)
-		m._log("The Filthy Dianoga surfaces!")
-
-	func on_protected_lost(_m: Match, unit: CardInst) -> void:
-		if unit == target:
-			defeated = true
-
-	func check(_m: Match) -> int:
-		return 0 if defeated else -1
+		if m.round_num % 2 == 1 and experience < 4:
+			m.attach_token(target, "experience")
+			experience += 1
+		tentacles = tentacles.filter(func(unit): return unit.in_play())
+		if tentacles.size() >= 2:
+			return
+		var echo := m._new_inst(params["target"], 1)
+		echo.data = echo.data.merged({"name": "Dianoga Tentacle", "subtitle": "", "type": "unit", "unique": false,
+			"power": 2, "hp": 3, "cost": 0, "text": "", "abilities": [], "keywords": []}, true)
+		echo.is_token = true
+		tentacles.append(echo)
+		m._put_in_play(echo, "ground", true)
+		m._log("A Dianoga tentacle breaks the surface.")
 
 	func describe() -> String:
-		return "Defeat the Filthy Dianoga after it surfaces in round %d." % int(params["rounds"])
+		return "Defeat the Filthy Dianoga before its tentacles overwhelm you."
 
-	func tracker(m: Match) -> String:
-		return "Defeat the Filthy Dianoga" if target else "Dianoga surfaces in round %d · Round %d" % [params["rounds"], m.round_num]
+	func tracker(_m: Match) -> String:
+		return "Defeat the Filthy Dianoga"
 
 
 class HangarDuel extends SurviveRounds:

@@ -135,8 +135,63 @@ func _init() -> void:
 	test_attack_reservations()
 	test_reserve_defense_and_trade()
 	test_randomized_maps()
+	test_temporary_command_health()
+	test_hunt_deck_position()
 	print("CONQUEST: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func test_temporary_command_health() -> void:
+	var card := CardInst.new(1, "SOR_005", lib.get_card("SOR_005"), 0)
+	card.command_hp = 34
+	card.mods.append({"h": 8, "dur": "permanent"})
+	var chapter := {"base_hp_override": 30}
+	var run := {"leader": "SOR_005", "base_hp_bonus": 2, "base_damage": 6, "leader_mods": {"SOR_005": ["leader_armor"]}}
+	check(CampaignRun.max_base_hp(run, chapter) == 34, "A purchased armor upgrade contributes to persistent health")
+	card.damage = 0
+	check(card.remaining_hp() == 42 and card.carryover_damage(34, 0) == 0,
+		"A healthy commander starts the next match at the persistent max")
+	card.damage = 11
+	check(CampaignRun.damage_after_victory(run, chapter, card) == 6,
+		"Temporary HP absorbs new damage without healing existing campaign wounds")
+	card.damage = 17
+	check(CampaignRun.damage_after_victory(run, chapter, card) == 9,
+		"Damage beyond temporary HP becomes a campaign wound")
+	card.damage = 2
+	check(CampaignRun.damage_after_victory(run, chapter, card) == 6 and card.carryover_damage(34, 6) == 2,
+		"Campaigns keep old wounds while Conquest retains its battle healing")
+
+
+func test_hunt_deck_position() -> void:
+	var ep: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/ep4.json"))
+	var chapter: Dictionary = ep["chapters"].filter(func(ch): return ch["id"] == "ep4_ch2_deathstar")[0]
+	var prison := CampaignRun.node_by_id(chapter, "prison_escape")
+	var run := CampaignRun.start(chapter, chapter["leader_options"][0], 83)
+	var m := Match.new()
+	m.setup(lib, CampaignRun.match_config(run, chapter, prison, {}))
+	while not m.pending.is_empty():
+		AiBot.choose(m)
+	var enemy: PlayerState = m.players[1]
+	var buried := enemy.deck.find_custom(func(card): return card.id == "SOR_035")
+	check(buried >= floori((enemy.deck.size() - 1) * 0.55) and buried <= floori((enemy.deck.size() - 1) * 0.75)
+		and not enemy.hand.any(func(card): return card.id == "SOR_035") and enemy.units.is_empty(),
+		"The Detention Block hunt has no opening target and draws Childsen late")
+	if buried < 0:
+		return
+	for i in range(1 + buried):
+		m.draw(1, 1)
+	var target: CardInst = enemy.hand.back()
+	m.push_frame([{"op": "_regroup_resource", "p": 1}], {"ctl": 1})
+	m.pump()
+	check(target.flags.get("hunt_target", false) and target.uid not in m.pending.get("options", []),
+		"The enemy keeps the drawn hunt target out of resource choices")
+	if not m.pending.is_empty():
+		m.submit_choice([])
+	m._put_in_play(target, "ground", false)
+	check(target.max_hp() == 6, "The hunt target retains the encounter HP when played")
+	m.defeat(target)
+	m.pump()
+	check(m.objective.check(m) == 0, "Defeating the delayed hunt target completes the mission")
 
 
 func _fixed_run(player: int, size: int, seed_value: int, leader := "") -> ConquestRun:

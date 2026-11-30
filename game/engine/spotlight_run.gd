@@ -224,7 +224,6 @@ static func _make_node(run: Dictionary, lib: CardLibrary, type: String, row: int
 			1:
 				var target := _mission_unit(lib, enemy["deck"], mini(7, 2 + sector))
 				if not target.is_empty():
-					_predeploy_enemy(lib, enemy, target)
 					objective = {"type": "hunt", "params": {"target": target, "target_name": lib.get_card(target).get("name", "")}}
 			2:
 				objective = {"type": "attrition", "params": {"per": 4}}
@@ -349,8 +348,7 @@ static func on_battle_end(run: Dictionary, node_id: String, won: bool, base_dama
 		run["base_damage"] = int(run["base_max"])
 		return res
 	var pe := perk_effects(run)
-	# field repairs after every win (+ Bacta Tanks perk)
-	run["base_damage"] = clampi(base_damage - 3 - int(pe["heal_after_win"]), 0, int(run["base_max"]) - 1)
+	run["base_damage"] = clampi(base_damage - int(pe["heal_after_win"]), 0, int(run["base_max"]) - 1)
 	run["current"] = node_id
 	run["visited"].append(node_id)
 	run["stats"]["wins"] = int(run["stats"]["wins"]) + 1

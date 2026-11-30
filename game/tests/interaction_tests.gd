@@ -51,6 +51,13 @@ func _run() -> void:
 			get_tree().quit(1)
 			await get_tree().process_frame
 		return
+	if only == "daily-stats":
+		await _test_daily_activity()
+		print("DAILY STATS INPUT: %d checks, %d failed" % [checks, failures])
+		if failures:
+			get_tree().quit(1)
+			await get_tree().process_frame
+		return
 	if only == "campaign-command":
 		await _test_campaign_command_board()
 		print("CAMPAIGN COMMAND INPUT: %d checks, %d failed" % [checks, failures])
@@ -201,13 +208,43 @@ func _run() -> void:
 		await get_tree().process_frame
 
 
+func _test_daily_activity() -> void:
+	var today := Progression.today()
+	var yesterday := Progression.play_date(today, -1)
+	var before: int = Progression.credits()
+	check(Progression.record_play("campaign", {"command": 3, "heroism": 2}, yesterday) == 100
+		and Progression.record_play("conquest", {"aggression": 2, "villainy": 3}) == 100
+		and Progression.record_play("conquest", {"aggression": 2, "villainy": 1}) == 0
+		and Progression.record_play("quick", {"cunning": 2}) == 0, "Each played local date grants exactly 100 credits")
+	check(Progression.daily_streak() == 2 and Progression.credits() == before + 200, "Two adjacent days form a two-day streak")
+	var saved := JSON.stringify(Save.data)
+	Save.data = JSON.parse_string(saved)
+	check(Progression.record_play("quick", {}) == 0 and Progression.credits() == before + 200,
+		"Reloading preserves the daily claim")
+	Progression.record_play("conquest", {"villainy": 2})
+	await _size(360, 640)
+	await _go("stats")
+	var screen := get_tree().current_scene
+	var cells := screen.find_children("*", "Button", true, false).filter(func(item): return item.get("today") == true)
+	var cell: Button = cells.front() if not cells.is_empty() else null
+	check(cell != null and cell.mode_tint == screen.MODE_COLORS["conquest"]
+		and cell.aspect_tint == screen.ASPECT_COLORS["aggression"] and cell.polarity == -1,
+		"The square uses split Conquest and Aggression colors with a Villainy shadow")
+	if cell:
+		await _click(cell)
+	await _shot("account-daily-streak-portrait")
+	await _size(1280, 720)
+	await _shot("account-daily-streak-landscape")
+
+
 func _test_campaign_command_board() -> void:
 	await _size(390, 844)
-	for scenario in [["ep4_ch2_deathstar", "tractor_beam", false], ["ep5_ch3_cloud_city", "boss", true]]:
+	for scenario in [["ep4_ch2_deathstar", "tractor_beam", ""], ["ep5_ch3_cloud_city", "boss", "ASH_243"],
+			["ep4_ch2_deathstar", "garbage_compactor", "HMW_155"]]:
 		var chapter := CardDB.chapter(scenario[0])
 		var node := CampaignRun.node_by_id(chapter, scenario[1])
 		var run := CampaignRun.start(chapter, chapter["leader_options"][0], 420)
-		if not scenario[2]:
+		if scenario[2].is_empty():
 			run["support_leader"] = "SOR_005"
 		var cfg := CampaignRun.match_config(run, chapter, node, {})
 		cfg["first"] = 0
@@ -222,12 +259,12 @@ func _test_campaign_command_board() -> void:
 		var commander: UnitToken = screen.tokens.get(m.players[0].leader.uid)
 		check(commander != null and screen._command_slots[0].has_point(commander.center_global())
 			and not screen.hud[0].base_view.visible, "The player's horizontal commander replaces the base in the battle HUD")
-		if scenario[2]:
+		if not scenario[2].is_empty():
 			var boss: CardInst = screen.hud[1].command_token()
 			var token: UnitToken = screen.tokens.get(boss.uid) if boss else null
-			check(token != null and boss.id == "ASH_243" and screen._command_slots[1].has_point(token.center_global())
-				and not screen.hud[1].base_view.visible, "The scripted Vader encounter anchors Vader in the boss slot")
-			await _shot("campaign-boss-command")
+			check(token != null and boss.id == scenario[2] and screen._command_slots[1].has_point(token.center_global())
+				and not screen.hud[1].base_view.visible, "The encounter commander appears in the boss slot")
+			await _shot("campaign-boss-" + scenario[1])
 			continue
 		check(screen.hud[1].base_view.visible and screen.hud[1].base_view.campaign_command
 			and is_equal_approx(screen.hud[1].base_view.get_global_rect().get_center().x, get_viewport().get_visible_rect().size.x * 0.5),
@@ -515,8 +552,8 @@ func _test_conquest() -> void:
 	await _click(_button(match_screen, "Return to galaxy"))
 	await _wait(0.4)
 	screen = get_tree().current_scene
-	check(Conquest.run.state["worlds"]["Mandalore"]["owner"] == 1 and Progression.credits() == 0,
-		"Battle captures the planet and pays only conquest credits")
+	check(Conquest.run.state["worlds"]["Mandalore"]["owner"] == 1 and Progression.credits() == 100,
+		"Capturing the planet pays Conquest credits and the first daily reward")
 	await _click(_button(screen, "Planet production"))
 	var world_view: Control = screen._planet_view
 	var garrison: Button = world_view._tiles["garrison"]
@@ -1106,8 +1143,8 @@ func _test_sabacc_war() -> void:
 	await _click(table._deal)
 	check(table._dealing and table._deal.disabled and table._back.disabled, "The hand settles once while cards animate")
 	await _wait(5.0)
-	check(table._remaining == [3, 3] and table._burned.size() == 6 and Progression.credits() == 30
-		and table._amount.text == "30" and table._delta.text == "+10", "Face clash plays three cards down, reveals the fourth, shrinks the decks, and awards ten")
+	check(table._remaining == [3, 3] and table._burned.size() == 6 and Progression.credits() == 130
+		and table._amount.text == "130" and table._delta.text == "+10", "Face clash plays three cards down, reveals the fourth, shrinks the decks, and awards ten")
 	await _shot("sabacc-war-portrait")
 	await _size(1280, 720)
 	await _shot("sabacc-war-landscape")
@@ -1117,7 +1154,7 @@ func _test_sabacc_war() -> void:
 	check(table._waiting_flip and table._cards[0].visible, "Dragging from the player deck deals face down and waits for a tap")
 	await _click(table._cards[0])
 	await _wait(1.0)
-	check(table._remaining == [2, 2] and Progression.credits() == 20 and table._amount.text == "20" and table._delta.text == "-10",
+	check(table._remaining == [2, 2] and Progression.credits() == 120 and table._amount.text == "120" and table._delta.text == "-10",
 		"The next hand uses the same decks and subtracts the lost stake")
 	await _click(table._back)
 	check(Music.current_path == old_track and get_tree().current_scene.scene_file_path.ends_with("mini_games.tscn"),
@@ -1140,7 +1177,7 @@ func _test_sabacc_war() -> void:
 	table = get_tree().current_scene
 	await _click(table._deal)
 	await _wait(1.0)
-	check(int(Save.run()["credits"]) == 40 and Progression.credits() == 20 and table._amount.text == "40",
+	check(int(Save.run()["credits"]) == 40 and Progression.credits() == 120 and table._amount.text == "40",
 		"The campaign table pays into the run wallet only")
 	await _click(table._back)
 	check(Save.run()["current"] == "cantina_war" and get_tree().current_scene.scene_file_path.ends_with("chapter_map.tscn"),
@@ -1164,6 +1201,11 @@ func _test_sabacc_war() -> void:
 			await _click(card)
 			await _wait(1.4)
 			check(Save.run()["current"] == "black_sphere", "%s card resolves the event by pointer input" % answer)
+			var advance := _button(chapter_map, "Continue")
+			check(advance != null, "The flipped card announces its consequence until dismissed")
+			if advance:
+				await _shot("sabacc-event-outcome-" + answer.to_lower())
+				await _click(advance)
 
 
 func _test_campaign_update() -> void:

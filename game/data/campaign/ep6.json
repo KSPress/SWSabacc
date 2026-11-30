@@ -54,7 +54,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "SOR_005",
         "LAW_010",
@@ -282,7 +281,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "SOR_017",
         "SOR_009",
@@ -517,7 +515,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "JTL_003",
         "JTL_016",

@@ -1,3 +1,12 @@
+SWU Sabacc 8.3.5
+
+- Local command cards use the same red power and blue health badges as deployed commanders in Campaigns and Galactic Conquest.
+- Campaign hunt targets enter the middle-to-back half of the enemy deck after opening setup.
+- Bonus HP from battle equipment absorbs damage for that battle. Campaign wounds carry forward until healed by a run effect.
+- Campaign event cards are larger and flip with sound. The consequence stays on screen until the player continues.
+- The Filthy Dianoga commands the garbage compactor battle, gains Experience, and sends tentacles into the ground arena.
+- The first completed game of each day earns 100 account credits. Account Stats shows a daily streak and a heat map of modes, aspects, and Heroism or Villainy.
+
 SWU Sabacc 8.3
 
 - Each new 8- or 16-planet Conquest campaign draws a different set of claimable worlds. All three homeworlds stay in play. Inactive planets appear gray, and the active hyperspace routes connect every playable world.

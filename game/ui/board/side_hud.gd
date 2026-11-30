@@ -317,13 +317,18 @@ class BaseView extends Control:
 		if _flash > 0.0:
 			draw_colored_polygon(outline, Color(1.0, 0.2, 0.1, _flash * 0.45))
 		UnitToken.draw_face_frame(self, outline, accent, 0.85)
-		var width := face.size.x - 24.0
-		var name_at := Vector2(face.position.x + 12.0, face.get_center().y - 4.0)
-		UIKit.draw_fit(self, Sabacc.font_title, name_at, inst.name(), HORIZONTAL_ALIGNMENT_CENTER, width, 17, Sabacc.C_TEXT)
-		var health := "%d / %d" % [roundi(_shown_hp), inst.max_hp()]
-		if inst.command_shields:
-			health += " · %d SH" % inst.command_shields
-		UIKit.draw_fit(self, Sabacc.font_body, name_at + Vector2(0, 19), health, HORIZONTAL_ALIGNMENT_CENTER, width, 16, Sabacc.C_TEXT)
+		var badge_scale := clampf(minf(face.size.x / 158.0, face.size.y / 102.0), 0.75, 2.15)
+		var inset := 17.0 * badge_scale
+		var badge_y := face.end.y - inset
+		UnitToken.draw_stat(self, Vector2(face.position.x + inset, badge_y), str(inst.power()), false, false, false, badge_scale)
+		UnitToken.draw_stat(self, Vector2(face.end.x - inset, badge_y), str(roundi(_shown_hp)), true, false, inst.damage > 0, badge_scale)
+		var label_x := face.position.x + 2.0 * inset
+		var label_width := face.size.x - 4.0 * inset
+		var label_y := badge_y - 10.0
+		draw_rect(Rect2(label_x, label_y - 8.0, label_width, 24.0), Color(0.02, 0.04, 0.08, 0.7))
+		var name_at := Vector2(label_x, badge_y + 9.0)
+		var title := inst.name() if inst.command_shields == 0 else "%s · %d SH" % [inst.name(), inst.command_shields]
+		UIKit.draw_fit(self, Sabacc.font_title, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, label_width, int(clampf(16.0 * badge_scale, 14.0, 23.0)), Sabacc.C_TEXT)
 
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseMotion and friendly and _press_t >= 0.0:

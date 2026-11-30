@@ -234,8 +234,8 @@ func _draw() -> void:
 		draw_outline(self, pts, Color(_light_col.lightened(0.4), 0.8 * minf(_light, 1.0)), 8.0)
 	draw_face_frame(self, pts, frame_col)
 
-	_stat(Vector2(17, 89), str(inst.power()), false, inst.power() != inst.printed_power())
-	_stat(Vector2(141, 89), str(inst.remaining_hp()), true, inst.max_hp() != inst.printed_hp(), inst.damage > 0)
+	draw_stat(self, Vector2(17, 89), str(inst.power()), false, inst.power() != inst.printed_power())
+	draw_stat(self, Vector2(141, 89), str(inst.remaining_hp()), true, inst.max_hp() != inst.printed_hp(), inst.damage > 0)
 	_draw_token_markers(pulse)
 	if inst.exhausted:
 		draw_rect(Rect2(33, 62, 92, 15), Color(0.04, 0.06, 0.09, 0.8))
@@ -323,21 +323,22 @@ func _draw_token_markers(pulse: float) -> void:
 				break
 
 
-func _stat(at: Vector2, value: String, health: bool, modified: bool, damaged := false) -> void:
+static func draw_stat(canvas: CanvasItem, at: Vector2, value: String, health: bool, modified := false,
+		damaged := false, extent := 1.0) -> void:
 	var silhouette: PackedVector2Array
 	if health:
 		silhouette = PackedVector2Array([Vector2(-13, -7), Vector2(-8, -13), Vector2(8, -13), Vector2(13, -7), Vector2(13, 8), Vector2(8, 14), Vector2(-8, 14), Vector2(-13, 8)])
 	else:
 		silhouette = PackedVector2Array([Vector2(-13, -7), Vector2(-6, -12), Vector2(0, -11), Vector2(6, -12), Vector2(13, -7), Vector2(13, 10), Vector2(0, 15), Vector2(-13, 10)])
-	draw_set_transform(at)
+	canvas.draw_set_transform(at, 0.0, Vector2.ONE * extent)
 	var color := Color("2477b4") if health else Color("bd2c27")
-	draw_colored_polygon(silhouette, color.darkened(0.24))
-	draw_colored_polygon(PackedVector2Array([Vector2(-10, -6), Vector2(10, -6), Vector2(10, 0), Vector2(-10, 0)]), color.lightened(0.13))
-	draw_outline(self, silhouette, Color("121b25"), 4.0)
-	draw_outline(self, silhouette, Sabacc.C_GOLD if modified else color.lightened(0.75), 1.6)
-	UIKit.draw_fit(self, Sabacc.font_title, Vector2(-12, 7), value, HORIZONTAL_ALIGNMENT_CENTER, 24, 19,
+	canvas.draw_colored_polygon(silhouette, color.darkened(0.24))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-10, -6), Vector2(10, -6), Vector2(10, 0), Vector2(-10, 0)]), color.lightened(0.13))
+	draw_outline(canvas, silhouette, Color("121b25"), 4.0)
+	draw_outline(canvas, silhouette, Sabacc.C_GOLD if modified else color.lightened(0.75), 1.6)
+	UIKit.draw_fit(canvas, Sabacc.font_title, Vector2(-12, 7), value, HORIZONTAL_ALIGNMENT_CENTER, 24, 19,
 		Color("ffcec7") if damaged else Color.WHITE)
-	draw_set_transform(Vector2.ZERO)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 # ---------------------------------------------------------------- input
 

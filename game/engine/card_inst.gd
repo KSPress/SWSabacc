@@ -98,7 +98,7 @@ func is_leader() -> bool:
 
 
 func is_commander() -> bool:
-	return command_hp > 0 and is_leader()
+	return command_hp > 0 and (is_leader() or flags.get("scenario_commander", false))
 
 
 func is_base() -> bool:
@@ -539,6 +539,15 @@ func _continuous(field: String, keyword := "") -> int:
 	var result := m.continuous_bonus(self, field, keyword)
 	_calculating_auras.erase(key)
 	return result
+
+
+## In-battle HP bonuses absorb new damage. Existing run wounds can only
+## be repaired on the campaign map.
+func carryover_damage(persistent_max: int, starting_damage: int, keep_starting_wounds := false) -> int:
+	var temporary_hp := maxi(0, max_hp() - persistent_max)
+	var absorbed := mini(temporary_hp, maxi(0, damage - starting_damage))
+	var minimum := starting_damage if keep_starting_wounds else 0
+	return clampi(maxi(minimum, damage - absorbed), 0, maxi(0, persistent_max - 1))
 
 
 func remaining_hp() -> int:

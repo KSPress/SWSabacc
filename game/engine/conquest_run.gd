@@ -1509,7 +1509,8 @@ func _update_command(faction: int, task: Dictionary, match_game: Match, side: in
 	if match_game.roster_leader_lost[side]:
 		_retire_leader(faction, task["leader"])
 		task["leader_alive"] = false
-	task["command_damage"] = clampi(match_game.players[side].base.damage, 0, command_max_hp(task) - 1) if task["leader_alive"] else 0
+	var base: CardInst = match_game.players[side].base
+	task["command_damage"] = base.carryover_damage(command_max_hp(task), int(task["command_damage"])) if task["leader_alive"] else 0
 	task["recovery"] = 0.0
 	var opening: String = task["training"].get("opening", "")
 	if not opening in task["cards"]:

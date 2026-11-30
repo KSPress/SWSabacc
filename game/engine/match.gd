@@ -101,6 +101,8 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 	roster_leader_lost = [false, false]
 	_tracked_roster.clear()
 	var track_roster: bool = cfg.get("track_roster_losses", false)
+	var goal: Dictionary = cfg.get("objective", {})
+	var hunt_id: String = goal.get("params", {}).get("target", "") if goal.get("type") == "hunt" else ""
 	for i in 2:
 		var pc: Dictionary = cfg["players"][i]
 		var ps := PlayerState.new()
@@ -153,6 +155,13 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		var oil_bath_card: String = pc.get("oil_bath_card", "")
 		var primary_deck: Array = pc.get("deck", [])
 		var starting_deck: Array = primary_deck + pc.get("reserve_cards", [])
+		var preplaced: Array = pc.get("preplaced", [])
+		var moved_target := {}
+		if i == 1 and not hunt_id.is_empty():
+			for entry in preplaced:
+				if entry["id"] == hunt_id:
+					moved_target = entry
+					starting_deck.append(hunt_id)
 		for deck_index in starting_deck.size():
 			var cid: String = starting_deck[deck_index]
 			if not lib.has(cid):
@@ -160,6 +169,8 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 				continue
 			var c := _new_inst(cid, i)
 			c.zone = "deck"
+			if not moved_target.is_empty() and cid == hunt_id:
+				c.data = c.data.merged({"hp": int(moved_target.get("hp", c.printed_hp()))}, true)
 			if track_roster:
 				_tracked_roster[c.uid] = "reserve" if deck_index >= primary_deck.size() else true
 			if cid == oil_bath_card:
@@ -173,8 +184,8 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		ps.card_upgrades = pc.get("card_upgrades", {})
 		training_equipment[i] = pc.get("training_equipment", {})
 		ps.force_token = int(pc.get("start_force", 0)) > 0
-		for pre in pc.get("preplaced", []):
-			if not lib.has(pre["id"]):
+		for pre in preplaced:
+			if (i == 1 and pre["id"] == hunt_id) or not lib.has(pre["id"]):
 				continue
 			var u := _new_inst(pre["id"], i)
 			if track_roster and pre.get("roster", false):
@@ -224,7 +235,7 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		if int(pcs[p].get("extra_resources", 0)) > 0:
 			seq.append({"op": "_deck_to_resources", "p": p, "n": int(pcs[p]["extra_resources"])})
 	for p in [initiative, 1 - initiative]:
-		if players[p].base.is_commander() and not players[p].base.command_power_restricted:
+		if players[p].leader == players[p].base and players[p].base.is_commander() and not players[p].base.command_power_restricted:
 			seq.append({"op": "_command_deployed", "p": p})
 	seq.append({"op": "_start_action"})
 	push_frame(seq, {"ctl": initiative})
@@ -2115,7 +2126,7 @@ func defeat(u: CardInst, departing_host := false, skip_replacement := false, sna
 		u.zone = "removed"
 	else:
 		u.zone = "discard"
-		u.damage = 0
+		u.damage = maxi(u.damage, u.max_hp()) if u.is_commander() else 0
 		players[u.owner].discard.append(u)
 	if u.flags.get("protected", false) or u.flags.get("objective_target", false):
 		objective.on_protected_lost(self, u)

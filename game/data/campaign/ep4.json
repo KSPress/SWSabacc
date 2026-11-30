@@ -23,7 +23,6 @@
         "HMW_032"
       ],
       "base_hp_override": 28,
-      "repair_after_win": 4,
       "starting_deck": [
         "HMW_208",
         "SOR_236",
@@ -1472,10 +1471,9 @@
           "id": "garbage_compactor",
           "type": "objective",
           "title": "Garbage Compactor 3263827",
-          "desc": "Hold off the Stormtroopers until the Dianoga surfaces in round 3. Defeat it to escape.",
+          "desc": "Defeat the Filthy Dianoga as it grows stronger and sends tentacles into the ground arena.",
           "enemy": {
-            "name": "Compactor Pursuit",
-            "hp": 30,
+            "name": "Filthy Dianoga",
             "deck": [
               "SOR_128",
               "SOR_128",
@@ -1511,14 +1509,10 @@
             "saga_deathstar_overlook"
           ],
           "objective": {
-            "type": "reinforcement_hunt",
+            "type": "dianoga_commander",
             "params": {
               "target": "HMW_155",
-              "target_name": "Filthy Dianoga",
-              "rounds": 3,
-              "target_hp": 7,
-              "target_power_bonus": 1,
-              "objective_only": true
+              "target_hp": 12
             }
           },
           "reward_tier": 3,
@@ -2478,7 +2472,6 @@
         "saga_deathstar_schematic"
       ],
       "player_extra_resources": 1,
-      "repair_after_win": 8,
       "chapter_card_pool": {
         "Leader": [
           "SOR_003",
@@ -2629,7 +2622,6 @@
         "JTL_026"
       ],
       "base_hp_override": 20,
-      "repair_after_win": 4,
       "starting_deck": [
         "LAW_253",
         "SOR_237",

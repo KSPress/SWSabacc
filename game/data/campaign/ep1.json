@@ -52,7 +52,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "LOF_016",
         "LOF_008"
@@ -279,7 +278,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "LOF_016",
         "LOF_008"
@@ -507,7 +505,6 @@
       "ruleset": "campaign",
       "alignment": "heroism",
       "base_hp_override": 30,
-      "repair_after_win": 5,
       "unlocks_on_clear": [
         "LOF_008",
         "LOF_016",

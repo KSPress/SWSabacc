@@ -275,17 +275,22 @@ func _play_hand() -> void:
 		_run["credits"] = before + change
 		_run["war_table"] = _table_state
 		Save.set_run(_run)
+	var daily_reward := Progression.record_play("sabacc_war" if _chapter_id.is_empty() else "campaign", {})
 	for reveal in hand["reveals"]:
 		_status.text = reveal["caption"]
 		await _draw_cards(reveal)
 		await get_tree().create_timer(Sabacc.anim(0.32)).timeout
 	var result := "You win" if change > 0 else ("Gambler wins" if change < 0 else "Stake returned")
 	_status.text = "%s · %s" % [hand["result"], result]
+	if daily_reward > 0:
+		Fx.banner(self, "Daily streak", Sabacc.C_GOLD, "+%d account credits" % daily_reward)
 	if change != 0:
 		_delta.text = "%+d" % change
 		_delta.modulate = Color(0.65, 1.0, 0.76) if change > 0 else Color(1.0, 0.62, 0.55)
+	var after := _credit_total()
+	if after != before:
 		var count := create_tween()
-		count.tween_method(func(value: float): _amount.text = str(roundi(value)), float(before), float(before + change), Sabacc.anim(0.52))
+		count.tween_method(func(value: float): _amount.text = str(roundi(value)), float(before), float(after), Sabacc.anim(0.52))
 		await count.finished
 	_dealing = false
 	_manual = false

@@ -111,11 +111,13 @@ static func node_by_id(chapter: Dictionary, id: String) -> Dictionary:
 
 
 static func max_base_hp(run: Dictionary, chapter: Dictionary) -> int:
-	return int(chapter.get("base_hp_override", 18)) + int(run.get("base_hp_bonus", 0))
+	var upgrades: Dictionary = run.get("leader_mods", {})
+	var armor := 2 if "leader_armor" in upgrades.get(run.get("leader", ""), []) else 0
+	return int(chapter.get("base_hp_override", 18)) + int(run.get("base_hp_bonus", 0)) + armor
 
 
-static func damage_after_victory(run: Dictionary, chapter: Dictionary, damage: int) -> int:
-	return clampi(damage - int(chapter.get("repair_after_win", 0)), 0, max_base_hp(run, chapter) - 1)
+static func damage_after_victory(run: Dictionary, chapter: Dictionary, base: CardInst) -> int:
+	return base.carryover_damage(max_base_hp(run, chapter), int(run.get("base_damage", 0)), true)
 
 
 static func event_effect(run: Dictionary, node: Dictionary, choice: Dictionary) -> Dictionary:
@@ -299,16 +301,23 @@ static func apply_effect(run: Dictionary, chapter: Dictionary, e: Dictionary) ->
 	for key in ["credits", "starting_resource_bonus", "base_damage"]:
 		if e.has(key):
 			run[key] = int(run.get(key, 0)) + int(e[key])
+	for key in ["credits", "starting_resource_bonus", "base_damage"]:
+		var change := int(e.get(key, 0))
+		if change != 0:
+			var label: String = {"credits": "run credits", "starting_resource_bonus": "starting resources", "base_damage": "commander damage"}[key]
+			msg.append("%+d %s." % [change, label])
 	if e.has("remove_id"):
 		run["deck"].erase(e["remove_id"])
+		msg.append("Traded a card from your deck.")
 	if e.has("experience_id"):
 		run["oil_bath_card"] = e["experience_id"]
+		msg.append("Your chosen droid gains Experience in the next battle.")
 	for id in e.get("add_cards", []):
 		run["deck"].append(id)
 		msg.append("Added a card to your deck.")
 	if e.has("base_hp_bonus"):
 		run["base_hp_bonus"] = int(run.get("base_hp_bonus", 0)) + int(e["base_hp_bonus"])
-		msg.append("+%d max base HP." % int(e["base_hp_bonus"]))
+		msg.append("%+d maximum commander HP." % int(e["base_hp_bonus"]))
 	if e.has("heal"):
 		var before := int(run.get("base_damage", 0))
 		run["base_damage"] = maxi(0, int(run.get("base_damage", 0)) - int(e["heal"]))

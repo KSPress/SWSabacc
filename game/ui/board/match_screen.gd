@@ -111,7 +111,7 @@ func _build() -> void:
 	add_child(ui_layer)
 	for i in 2:
 		var h := SideHud.new(i, i == HUMAN)
-		h.campaign = params.get("mode") == "campaign"
+		h.campaign = params.get("mode") in ["campaign", "spotlight"]
 		ui_layer.add_child(h)
 		h.leader_pressed.connect(_on_leader_pressed)
 		h.base_pressed.connect(_on_base_pressed)
@@ -315,6 +315,9 @@ func _layout() -> void:
 		side.info.position = Vector2(rhs, side.res_view.size.y + 4)
 		side.info.size.x = remaining
 		side._credit_tokens.position = side.info.position + Vector2(0, 22)
+		if p != HUMAN:
+			enemy_hand_label.position = side.position + Vector2(rhs, maxf(94.0, command_h * 0.60))
+			enemy_hand_label.size.x = remaining
 	if retreat_btn:
 		var width := minf(command_x - 20, 150.0) if portrait else pass_btn.size.x
 		retreat_btn.custom_minimum_size = Vector2(width, 44)
@@ -1620,7 +1623,9 @@ func _game_over() -> void:
 	var identity := "%s_%s" % [Time.get_unix_time_from_system(), get_instance_id()]
 	var player: PlayerState = m.players[HUMAN]
 	var leader_id := player.leader.id if player.leader else ""
-	var conquest_battle: bool = params.get("mode") == "conquest"
+	var mode: String = params.get("mode", "quick")
+	var conquest_battle := mode == "conquest"
+	var daily_reward := Progression.record_play(mode, m.played_aspect_counts[HUMAN])
 	var cosmetic_reward := {} if conquest_battle else Cosmetics.record_match(won, identity, m.winner, player.aspect_pool(), leader_id, m.played_aspect_counts[HUMAN])
 	var credits_earned := 0
 	if params.get("mode", "quick") == "quick" and m.winner != 2:
@@ -1669,6 +1674,10 @@ func _game_over() -> void:
 		var credit_reward := UIKit.credit_label("+%d credits" % credits_earned)
 		v.add_child(credit_reward)
 		v.move_child(credit_reward, row.get_index())
+	if daily_reward > 0:
+		var daily := UIKit.credit_label("+%d daily streak reward" % daily_reward)
+		v.add_child(daily)
+		v.move_child(daily, row.get_index())
 	if not pack_reward.is_empty():
 		v.add_child(UIKit.label("Card pack earned! Open it from Card Packs.", 23, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		var open_pack := SabaccButton.make("Open earned pack", SabaccButton.Style.GOLD, "star")

@@ -18,8 +18,6 @@ func build() -> void:
 	body.add_child(_box)
 	if int(res.get("run_credits", 0)) > 0:
 		_box.add_child(UIKit.credit_label("+%d run credits" % int(res["run_credits"])))
-	if int(res.get("repaired", 0)) > 0:
-		_box.add_child(UIKit.label("Field repairs restored %d base HP" % int(res["repaired"]), 18, Sabacc.C_GOOD, HORIZONTAL_ALIGNMENT_CENTER))
 	if res.get("boss", false):
 		_build_clear()
 		return
