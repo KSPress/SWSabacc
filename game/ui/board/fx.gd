@@ -128,6 +128,8 @@ class CommandGesture extends Node2D:
 	const LABELS := ["Inspect", "Leader action"]
 	const COLORS := [Color("9cdfff"), Color("ffda64")]
 	const MIN_DRAG := 42.0
+	const REVEAL_TIME := 0.72
+	const EDGE_SEGMENTS := 24
 	var origin := Vector2.ZERO
 	var position_labels: Array[Vector2] = []
 	var zones: Array[Rect2] = []
@@ -169,27 +171,41 @@ class CommandGesture extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
+		var progress := clampf(elapsed / Sabacc.anim(REVEAL_TIME), 0.0, 1.0)
+		var opacity := smoothstep(0.0, 1.0, progress)
 		for i in zones.size():
 			var color: Color = COLORS[i]
 			var active := choice == i
 			var strength := 0.65 if i == 1 and not can_act else 1.0
-			_draw_edge(zones[i], i == 1, color, strength * (0.72 if active else 0.48))
+			_draw_edge(zones[i], i == 1, color, strength * (0.72 if active else 0.48), progress, opacity)
 			var end := Vector2(position_labels[i].x, origin.y) if vertical_edges else Vector2(origin.x, position_labels[i].y)
-			_draw_chevrons(end, color, strength, active)
-			_draw_edge_label(position_labels[i], LABELS[i], color, strength)
+			_draw_chevrons(end, color, strength * opacity, active)
+			_draw_edge_label(position_labels[i], LABELS[i], color, strength * opacity)
 
-	func _draw_edge(rect: Rect2, far_edge: bool, color: Color, intensity: float) -> void:
+	func _draw_edge(rect: Rect2, far_edge: bool, color: Color, intensity: float, progress: float, opacity: float) -> void:
 		var edge := rect.end if far_edge else rect.position
-		var inner := rect.position if far_edge else rect.end
+		var depth := lerpf(0.25, 1.0, floorf(progress * 10.0) / 10.0)
+		var inner := edge.lerp(rect.position if far_edge else rect.end, depth)
 		var outer_start := Vector2(edge.x, rect.position.y) if vertical_edges else Vector2(rect.position.x, edge.y)
 		var outer_end := Vector2(edge.x, rect.end.y) if vertical_edges else Vector2(rect.end.x, edge.y)
 		var inner_start := Vector2(inner.x, rect.position.y) if vertical_edges else Vector2(rect.position.x, inner.y)
 		var inner_end := Vector2(inner.x, rect.end.y) if vertical_edges else Vector2(rect.end.x, inner.y)
-		var glow := Color(color, intensity)
+		var glow := Color(color, intensity * opacity)
 		var clear := Color(color, 0.0)
 		draw_polygon(PackedVector2Array([outer_start, outer_end, inner_end, inner_start]),
 			PackedColorArray([glow, glow, clear, clear]))
-		draw_line(outer_start, outer_end, Color(color, intensity + 0.18), 7.0)
+		# Short segments light up from the middle outward as the glow expands.
+		for i in EDGE_SEGMENTS:
+			var t := (i + 0.5) / EDGE_SEGMENTS
+			var delay := absf(t - 0.5) * 1.35
+			var lit := smoothstep(delay, delay + 0.28, progress)
+			var start := outer_start.lerp(outer_end, float(i) / EDGE_SEGMENTS)
+			var end := outer_start.lerp(outer_end, (i + 0.82) / EDGE_SEGMENTS)
+			draw_line(start, end, Color(color, (intensity + 0.18) * lit), 6.0)
+			var scan := smoothstep(0.0, 0.3, lit) * (1.0 - smoothstep(0.45, 1.0, lit))
+			if scan > 0.0:
+				var inset := (inner_start - outer_start) * (0.25 if i % 2 == 0 else 0.55)
+				draw_line(start + inset, end + inset, Color(color, scan * intensity), 4.0)
 
 	func _draw_chevrons(end: Vector2, color: Color, strength: float, active: bool) -> void:
 		var direction := origin.direction_to(end)
@@ -207,13 +223,13 @@ class CommandGesture extends Node2D:
 
 	func _draw_edge_label(center: Vector2, label: String, color: Color, strength: float) -> void:
 		draw_set_transform(center, PI * 0.5 if vertical_edges else 0.0)
-		draw_rect(Rect2(-155, -34, 310, 68), Color(0.025, 0.05, 0.09, 0.86))
-		draw_rect(Rect2(-155, -34, 310, 68), Color(color, strength * 0.65), false, 2.0)
-		UIKit.draw_fit(self, Sabacc.font_aurebesh, Vector2(-145, 1), label.to_upper(),
-			HORIZONTAL_ALIGNMENT_CENTER, 290, 30, Color(color, strength))
-		UIKit.draw_fit(self, Sabacc.font_title, Vector2(-145, 23), label,
-			HORIZONTAL_ALIGNMENT_CENTER, 290, 17, Color(Sabacc.C_TEXT, strength))
+		var panel := Rect2(-78, -17, 156, 34)
+		draw_rect(panel, Color(0.025, 0.05, 0.09, 0.86 * strength))
+		draw_rect(panel, Color(color, strength * 0.65), false, 1.5)
+		UIKit.draw_fit(self, Sabacc.font_title, Vector2(-72, 6), label,
+			HORIZONTAL_ALIGNMENT_CENTER, 144, 18, Color(color, strength))
 		draw_set_transform(Vector2.ZERO)
+
 
 class FxImpact extends Node2D:
 	var color := Color.WHITE

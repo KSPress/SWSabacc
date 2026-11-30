@@ -796,6 +796,9 @@ func _hold_commander(battle: Control, token: UnitToken, choice: int, screenshot:
 	Input.parse_input_event(motion)
 	await get_tree().process_frame
 	check(gesture.choice == choice, "Sliding onto an illuminated edge highlights its choice")
+	await _wait(0.16)
+	await _shot(screenshot + "-revealing")
+	await _wait(Fx.CommandGesture.REVEAL_TIME)
 	await _shot(screenshot)
 	await _mouse(false, finish)
 	await _wait(0.65)

@@ -1,3 +1,7 @@
+SWU Sabacc 8.3.7
+
+- Commander hold gestures reveal the blue and yellow edge glows gradually with a digital scan. Inspect and Leader action use smaller labels in the standard game font.
+
 SWU Sabacc 8.3.6
 
 - Campaign and Galactic Conquest commanders start with one base power and use their leader-side actions. Using the Epic Action at the printed resource threshold unlocks their unit-side abilities and power and grants printed HP until the battle ends.
