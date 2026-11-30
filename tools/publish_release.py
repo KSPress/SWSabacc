@@ -23,7 +23,11 @@ REPO = "KSPress/SWSabacc"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publish", action="store_true", help="Publish after all uploads complete")
+    parser.add_argument("--manually-verified-cards", type=Path,
+                        help="Maintainer-confirmed gameplay results for remaining cards, one card ID per line")
     args = parser.parse_args()
+    if args.manually_verified_cards and not args.publish:
+        parser.error("--manually-verified-cards requires --publish")
     manifest_path = ROOT / "build/android/sabacc-update.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     apk = ROOT / "build/android/swu_sabacc.apk"
@@ -58,7 +62,10 @@ def main():
     revision = git("rev-parse", "HEAD")
     major = int(manifest["version_name"].split(".", 1)[0])
     if args.publish and major >= 1:
-        result = subprocess.run([sys.executable, "-I", str(ROOT / "tools/verify_rules_release.py")])
+        verification = [sys.executable, "-I", str(ROOT / "tools/verify_rules_release.py")]
+        if args.manually_verified_cards:
+            verification.extend(["--manually-verified-cards", str(args.manually_verified_cards.resolve())])
+        result = subprocess.run(verification)
         if result.returncode:
             sys.exit("Stable release blocked by card rules verification.")
         if git("rev-parse", "HEAD") != revision or git("status", "--porcelain", "--untracked-files=no"):

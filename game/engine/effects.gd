@@ -10,6 +10,7 @@ extends RefCounted
 
 const DONE := 0
 const SUSPEND := 1
+const DamageReplacements = preload("res://engine/damage_replacements.gd")
 const HOSTILE_OPS := ["damage", "damage_from_it", "defeat", "exhaust", "bounce", "lose_kw", "opponent_defeat", "take_control"]
 
 
@@ -17,11 +18,17 @@ static func exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var result := _exec(m, e, ctx)
 	if result == DONE:
 		ctx.erase("_optional_accepted")
+		if e.has("save_success"):
+			ctx[e["save_success"]] = ctx.get("did", false)
 	return result
 
 
 static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var op: String = e.get("op", "")
+	if op == "damage" and ctx.has("_damage_batch"):
+		return _resolve_damage_batch(m, e, ctx)
+	if op == "defeat" and ctx.has("_defeat_work"):
+		return _resolve_defeat_effect(m, e, ctx, [])
 	if e.get("if_did", false) and not ctx.get("did", false):
 		return DONE
 	if e.get("if_not_did", false) and ctx.get("did", false):
@@ -38,8 +45,174 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		return _system(m, e, ctx)
 	if op == "choose_one":
 		return _choose_one(m, e, ctx)
+	if op == "sequence_if_paid":
+		m.push_frame(e["effects"], ctx.duplicate())
+		return DONE
+	if op == "repeat_power_damage":
+		var hits: Array = []
+		for index in floori(float(ctx.get("resources_paid_now", 0)) / 3.0):
+			hits.append({"op": "damage", "count_from": "source_power",
+				"t": {"s": "choose", "kind": "unit", "side": "enemy"}, "resolve_defeat": true})
+		m.push_frame(hits, ctx.duplicate())
+		return DONE
+	if op == "hand_to_deck_end":
+		return _hand_to_deck_end(m, ctx)
+	if op == "player_may":
+		if ctx.has("_choice"):
+			ctx["did"] = ctx["_choice"][0] == 1
+			ctx.erase("_choice")
+			return DONE
+		_ask(m, ctx, "yesno", e["label"], [1, 0], 1, 1, e, _effect_player(m, e["who"], ctx))
+		return SUSPEND
+	if op == "opponent_may_pay":
+		var opponent := m.opp(ctx["ctl"])
+		var cost := int(e["n"])
+		if m.players[opponent].available() < m.payment_cost(opponent, cost):
+			ctx["did"] = false
+			return DONE
+		if ctx.has("_choice"):
+			ctx["did"] = ctx["_choice"][0] == 1
+			ctx.erase("_choice")
+			if ctx["did"]:
+				m.pay(opponent, cost)
+			return DONE
+		_ask(m, ctx, "yesno", "Pay %d resources?" % cost, [1, 0], 1, 1, e, opponent)
+		return SUSPEND
+	if op == "choose_damage_amount":
+		if ctx.has("_choice"):
+			ctx["chosen_damage"] = ctx["_choice"][0]
+			ctx.erase("_choice")
+			return DONE
+		var amounts := range(int(e["n"]), -1, -1)
+		_ask(m, ctx, "option", "Choose the damage amount", amounts, 1, 1, e)
+		m.pending["labels"] = amounts.map(func(amount): return "Deal %d damage" % amount)
+		return SUSPEND
+	if op == "reveal_own_hand_card":
+		return _reveal_own_hand_card(m, e, ctx)
+	if op == "transfer_upgrade":
+		return _transfer_upgrade(m, e, ctx)
+	if op == "arrange_top_cards":
+		return _arrange_top_cards(m, e, ctx)
+	if op == "show_hand_to_other":
+		var showing := _effect_player(m, e.get("who", "self"), ctx)
+		if ctx.has("_choice"):
+			ctx.erase("_choice")
+			m.player_trigger(showing, "hand_revealed_or_discarded")
+			return DONE
+		var cards: Array = m.players[showing].hand.map(func(card): return card.uid)
+		_ask(m, ctx, "search", "Inspect the revealed hand", [], 0, 0, e, m.opp(showing))
+		m.pending["reveal"] = cards
+		return SUSPEND
+	if op == "each_discards_from_right":
+		var discard := {"op": "discard", "who": "opponent", "chooser": "self", "look_at_hand": true}
+		for player in [m.opp(m.initiative), m.initiative]:
+			m.push_frame([discard], ctx.merged({"ctl": player}, true))
+		return DONE
+	if op == "split_return_units":
+		var options: Array = ctx.get("selected_group", [])
+		if not ctx.has("_choice"):
+			_ask(m, ctx, "target", "Choose the unit to return to hand", options, 1, 1, e, m.opp(ctx["ctl"]))
+			return SUSPEND
+		var returned: int = ctx["_choice"][0]
+		ctx.erase("_choice")
+		for uid in options:
+			var unit := m.card(uid)
+			if uid == returned:
+				m.return_to_hand(unit)
+			else:
+				m.put_unit_on_bottom(unit)
+		return DONE
+	if op == "choose_cost":
+		if ctx.has("_choice"):
+			ctx["chosen_cost"] = ctx["_choice"][0]
+			ctx.erase("_choice")
+			return DONE
+		var greatest := 0
+		for printed in m.lib.cards.values():
+			greatest = maxi(greatest, int(printed.get("cost", 0)))
+		var numbers := range(greatest + 2)
+		_ask(m, ctx, "option", "Choose a number", numbers, 1, 1, e)
+		m.pending["labels"] = numbers.map(func(number): return str(number) if number <= greatest else "Higher than %d" % greatest)
+		return SUSPEND
+	if op == "inspect_enemy_resources":
+		return _inspect_enemy_resources(m, e, ctx)
+	if op == "offer_revealed_play":
+		return _offer_revealed_play(m, e, ctx)
+	if op == "choose_friendly_abilities":
+		return _choose_friendly_abilities(m, e, ctx)
+	if op == "assign_unit_damage":
+		return _assign_unit_damage(m, ctx)
+	if op == "damage_from_exploited_units":
+		var hits: Array = []
+		for power in ctx.get("exploited_powers", []):
+			if power > 0:
+				hits.append({"op": "damage", "n": power, "t": {"s": "choose", "kind": "unit", "side": "enemy", "opt": true},
+					"resolve_defeat": true})
+		m.push_frame(hits, ctx.duplicate())
+		return DONE
+	if op == "recover_defeated_attachment":
+		var former: Array = ctx.get("lki_upgrades", []).filter(func(uid):
+			var upgrade := m.card(uid)
+			return upgrade != null and upgrade.zone == "discard")
+		if ctx.has("_choice"):
+			var picked: Array = ctx["_choice"]
+			ctx.erase("_choice")
+			if not picked.is_empty():
+				m.return_to_hand(m.card(picked[0]))
+		elif not former.is_empty():
+			_ask(m, ctx, "search", "Return an upgrade to its owner's hand?", former, 0, 1, e)
+			return SUSPEND
+		return DONE
+	if op == "reveal_and_play_resources":
+		if ctx.has("_choice"):
+			var plays: Array = []
+			for uid in ctx["_choice"]:
+				var resource := m.card(uid)
+				m.events.append({"t": "reveal_top", "uid": uid, "p": ctx["ctl"]})
+				if resource.card_type() == "unit":
+					plays.append({"op": "_play_revealed_resource", "uid": uid})
+			ctx.erase("_choice")
+			m.push_frame(plays, ctx.duplicate())
+			return DONE
+		var resources: Array = m.players[ctx["ctl"]].resources.map(func(resource): return resource.uid)
+		if resources.is_empty():
+			return DONE
+		_ask(m, ctx, "resource", "Reveal resources and play their units for free", resources, 0, resources.size(), e)
+		return SUSPEND
+	if op == "return_unit_and_upgrades":
+		var unit := m.card(ctx.get("it", 0))
+		if not unit or not unit.in_play():
+			return DONE
+		var upgrades := unit.upgrades.filter(func(upgrade): return not upgrade.is_leader())
+		if not upgrades.is_empty() and not ctx.has("_choice"):
+			_ask(m, ctx, "target", "Return any non-leader upgrades with the unit", upgrades.map(func(upgrade): return upgrade.uid),
+				0, upgrades.size(), e)
+			return SUSPEND
+		for uid in ctx.get("_choice", []):
+			m.return_to_hand(m.card(uid))
+		ctx.erase("_choice")
+		if e.get("grant_free_copy", false):
+			m.players[ctx["ctl"]].free_copies[unit.title()] = m.phase_serial
+		m.return_to_hand(unit)
+		return DONE
+	if op == "take_enemy_resource":
+		return _take_enemy_resource(m, e, ctx)
+	if op == "return_linked_control":
+		var target := m.card(e["uid"])
+		if target and target.entry_serial == int(e["entry"]) and (target.zone == "resource" if e["zone"] == "resource" else target.in_play()):
+			if target.zone == "resource":
+				m.change_resource_controller(target, target.owner)
+			else:
+				m.take_control(target, target.owner)
+		return DONE
 	if op == "disclose":
 		return _disclose(m, e, ctx)
+	if op == "choose_resources":
+		return _choose_resources(m, e, ctx)
+	if op == "choose_host_upgrades":
+		return _choose_host_upgrades(m, e, ctx)
+	if op == "choose_captive":
+		return _choose_captive(m, e, ctx)
 	if op == "choose_ready_resources":
 		var who := _effect_player(m, e.get("who", "self"), ctx)
 		var resources: Array = m.players[who].resources
@@ -64,14 +237,59 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		ctx["selected_player"] = ctx["_choice"][0]
 		ctx.erase("_choice")
 		return DONE
+	if op == "choose_aspect":
+		var aspects := ["vigilance", "command", "aggression", "cunning", "heroism", "villainy"]
+		if not ctx.has("_choice"):
+			_ask(m, ctx, "option", "Choose an aspect", range(aspects.size()), 1, 1, e)
+			m.pending["labels"] = aspects.map(func(aspect): return aspect.capitalize())
+			return SUSPEND
+		ctx["named_aspect"] = aspects[ctx["_choice"][0]]
+		ctx.erase("_choice")
+		return DONE
+	if op == "defeat_friendly_credits":
+		return _defeat_friendly_credits(m, e, ctx)
+	if op == "choose_payment":
+		var player: int = ctx["ctl"]
+		var ps: PlayerState = m.players[player]
+		if ctx.has("_choice"):
+			ctx["resources_paid_now"] = m.pay(player, ctx["_choice"][0])
+			ctx.erase("_choice")
+			ctx["did"] = ctx["resources_paid_now"] > 0
+			return DONE
+		var max_cost := mini(int(e.get("n", ps.available() * 2)), ps.available() * 2)
+		var amounts := range(max_cost, -1, -1).filter(func(cost): return m.payment_cost(player, cost) <= ps.available())
+		_ask(m, ctx, "option", "Choose how much to pay", amounts, 1, 1, e)
+		m.pending["labels"] = amounts.map(func(amount): return "Pay %d" % amount)
+		return SUSPEND
 	if op == "play_from_hand":
 		return _play_from_hand(m, e, ctx)
 	if op == "capture":
 		return _capture(m, e, ctx)
 	if op == "split_unit_damage":
 		return _split_unit_damage(m, e, ctx)
+	if op == "choose_base_damage":
+		var controller: int = ctx["ctl"]
+		if ctx.has("_choice"):
+			var packet := damage_packet(m.players[controller].base, ctx["_choice"][0], m.card(ctx["src"]))
+			ctx.erase("_choice")
+			queue_damage(m, [packet], {"track_applied": true, "minimum_dealt": 2}, [], ctx)
+			return DONE
+		var amounts := range(int(e["n"]), -1, -1)
+		_ask(m, ctx, "option", "Choose how much damage to deal to your base", amounts, 1, 1, e)
+		m.pending["labels"] = amounts.map(func(amount): return "Deal %d damage" % amount)
+		return SUSPEND
 	if op == "heal_up_to":
 		return _heal_up_to(m, e, ctx)
+	if op == "exhaust_unless_paid":
+		return _exhaust_unless_paid(m, e, ctx)
+	if op == "inspect_deck_top":
+		return _inspect_deck_top(m, e, ctx)
+	if op == "name_card":
+		return _name_card(m, e, ctx)
+	if op == "select_unit_pair":
+		return _select_unit_pair(m, e, ctx)
+	if op == "owner_chooses_deck_position":
+		return _owner_chooses_deck_position(m, e, ctx)
 	if op == "guess_top_cost":
 		return _guess_top_cost(m, e, ctx)
 	if op == "cocky_reveal":
@@ -89,7 +307,7 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	if op == "use_force" and not m.players[ctx.get("ctl", 0)].force_token:
 		ctx["did"] = false
 		return DONE
-	if op == "pay_resources" and m.players[ctx.get("ctl", 0)].available() < int(e["n"]):
+	if op == "pay_resources" and m.players[ctx.get("ctl", 0)].available() < m.payment_cost(ctx.get("ctl", 0), int(e["n"])):
 		ctx["did"] = false
 		return DONE
 	# Optional effect with no target to pick => ask yes/no first.
@@ -116,25 +334,63 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			return DONE
 		ctx["_optional_accepted"] = true
 	var targets: Array = []
-	if e.has("t") and not ctx.has("_attacker"):
+	if ctx.has("_token_targets"):
+		targets = ctx["_token_targets"]
+	elif e.has("t") and not ctx.has("_attacker"):
 		var r = _targets(m, e, ctx)
 		if r == null:
 			return SUSPEND
 		targets = r
 		if targets.is_empty() and op not in ["token", "draw"]:
+			if e.get("track_defeats", false):
+				ctx["effect_defeats"] = 0
+			if e.get("track_friendly_applied", false):
+				ctx["damaged_friendly"] = false
 			ctx["did"] = false
 			return DONE
 	var ctl: int = ctx.get("ctl", 0)
 	var src: CardInst = m.card(ctx.get("src", 0))
 	var n: int = int(ctx.get("trigger_amount", 0)) if e.get("use_trigger_amount", false) else int(e.get("n", 1))
+	if e.has("unique_source_n") and src and src.unique():
+		n = int(e["unique_source_n"])
 	var multiplier := _effect_count(m, e, ctx, src, targets) if e.has("count_from") or e.has("count_targets") else 1
-	n = maxi(0, n * multiplier + int(e.get("count_offset", 0)))
+	n = maxi(0, floori(float(n * multiplier + int(e.get("count_offset", 0))) / int(e.get("count_divisor", 1))))
+	if op in ["token", "shield", "experience", "advantage", "weakness"] and n > 0:
+		var token_player := _effect_player(m, e.get("who", e.get("creator", "self")), ctx)
+		if token_player >= 0:
+			var doubled = _token_production_count(m, ctx, token_player, n, targets)
+			if doubled == null:
+				return SUSPEND
+			n = doubled
 	match op:
+		"attack_group", "capture_group", "exhaust_group_unless_paid":
+			var steps: Array = []
+			for unit in targets:
+				if op == "capture_group":
+					steps.append({"op": "capture", "guard_uid": unit.uid, "guard_entry": unit.entry_serial})
+					continue
+				if op == "exhaust_group_unless_paid":
+					steps.append({"op": "exhaust_unless_paid", "n": e["n"],
+						"t": {"s": "entry", "uid": unit.uid, "serial": unit.entry_serial}})
+					continue
+				var selector: Dictionary = e["t"]
+				var step := {"op": "attack_with", "t": {"s": "entry", "uid": unit.uid, "serial": unit.entry_serial,
+					"allow_exhausted": selector.get("allow_exhausted", false), "units_only": selector.get("units_only", false)},
+					"prevent_attack_combat": e.get("prevent_combat", false)}
+				if e.has("bounty_hunter_bonus") and unit.has_trait("bounty hunter"):
+					step["pre"] = [{"op": "buff", "p": e["bounty_hunter_bonus"]}]
+				steps.append(step)
+			m.push_frame(steps, ctx.duplicate())
 		"damage":
+			if e.get("track_applied", false):
+				ctx["damage_dealt"] = 0
+			if e.get("track_friendly_applied", false):
+				ctx["damaged_friendly"] = false
 			var damage_source: CardInst = src.attached_to if src and e.get("attached_is_source", false) else src
 			match e.get("amount", ""):
 				"healed": n = int(ctx.get("healed_amount", 0))
 				"discarded_cost": n = int(ctx.get("discarded_cost", 0))
+				"chosen_damage": n = int(ctx.get("chosen_damage", 0))
 				"defeated_power": n = int(ctx.get("defeated_power", 0))
 				"combat_excess": n = int(ctx.get("combat", {}).get("excess_damage", 0))
 				"attached_power": n = src.attached_to.power() if src and src.attached_to else 0
@@ -143,12 +399,52 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 					n = selected.printed_power() if selected else 0
 			if not targets.is_empty():
 				ctx["it_arena"] = targets[0].arena()
-			for t in targets:
-				m.deal_damage(t, t.remaining_hp() - 1 if e.get("leave_at_one", false) else n, damage_source)
-			if e.get("resolve_defeat", false):
-				m._state_based()
+			var damage_targets := targets
+			if e.get("include_enemy_namesakes", false):
+				damage_targets = targets + m.players[m.opp(ctl)].units.filter(func(unit):
+					return unit != targets[0] and unit.name() == targets[0].name())
+			var packets: Array = []
+			for t in damage_targets:
+				var amount := n
+				match e.get("amount", ""):
+					"target_controller_hand": amount = m.players[t.controller].hand.size()
+					"guard_damage": amount = 3 if t.flags.get("captives", []).is_empty() else 6
+					"half_target_hp": amount = floori(float(t.remaining_hp()) / 2.0)
+				packets.append(damage_packet(t, t.remaining_hp() - 1 if e.get("leave_at_one", false) else amount, damage_source,
+					e.get("unpreventable", false)))
+			ctx["it"] = damage_targets[0].uid
+			ctx["_damage_batch"] = {"packets": packets, "index": 0, "trigger_frames": [], "clone_players": []}
+			return _resolve_damage_batch(m, e, ctx)
 		"select":
-			pass
+			if e.get("record_targets", false):
+				ctx["selected_group"] = targets.map(func(unit): return unit.uid)
+		"force_next_attack":
+			var unit: CardInst = targets[0]
+			m.forced_attacks[unit.controller] = {"uid": unit.uid, "entry": unit.entry_serial, "phase": m.phase_serial}
+		"grant_damage_reduction":
+			for target in targets:
+				target.mods.append({"dur": "phase", "incoming_damage_reduction": e["n"], "once": e.get("once", false),
+					"text": ctx.get("name", "Prevent damage")})
+		"redirect_incoming_damage":
+			if src and src.in_play():
+				src.mods.append({"dur": "attack", "redirect_damage_to": targets[0].uid, "redirect_entry": targets[0].entry_serial})
+		"attack_protect_controller":
+			for unit in targets:
+				unit.mods.append({"dur": "phase", "cannot_attack_controller": ctl})
+		"ban_events_phase":
+			m.event_play_banned_phase[m.opp(ctl)] = m.phase_serial
+		"duplicate_token_upgrade":
+			var chosen: CardInst = targets[0]
+			if chosen.attached_to:
+				m.attach_token(chosen.attached_to, chosen.name().to_lower(), true, ctl)
+		"reattach_source":
+			if src and src.zone == "discard":
+				m.attach_upgrade(src, targets[0], {"ctl": ctl, "moved": true})
+		"pilot_to_ground":
+			for pilot in targets:
+				if "ground" in m.rules.arenas and pilot.is_pilot_upgrade() and pilot.attached_to:
+					m.detach_upgrade(pilot)
+					m._put_in_play(pilot, "ground", true)
 		"remember_target":
 			ctx[e["key"]] = ctx.get("it", 0)
 		"capture_selected_friendly":
@@ -156,23 +452,44 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var captive := m.card(ctx.get("it", 0))
 			ctx["did"] = guard != null and captive != null and m.capture(guard, captive, guard.controller, false)
 			return DONE
+		"capture_for_enemy":
+			var guard := m.card(ctx.get("capture_guard", 0))
+			ctx["did"] = guard != null and m.capture(guard, targets[0], ctl, false)
+			return DONE
 		"set_printed_hp":
 			for t in targets:
 				t.mods.append({"printed_hp": n, "dur": e.get("dur", "phase")})
 		"damage_from_it":
-			var dealer := m.card(ctx.get("it", 0))
+			var dealer := m.card(ctx.get(e.get("dealer", "it"), 0))
 			if dealer and dealer.in_play():
 				var damage := dealer.damage + 1 if e.get("amount") == "damage_plus_one" else dealer.power()
 				if e.get("amount") == "raid":
 					damage = dealer.kw("raid")
+				elif e.get("amount") == "remaining_hp":
+					damage = dealer.remaining_hp()
+				elif e.get("amount") == "jabba_action":
+					damage = 2 if dealer.damage >= 3 else 1
+				elif e.get("amount") == "trigger_amount":
+					damage = int(ctx.get("trigger_amount", 0))
+				var packets: Array = []
 				for t in targets:
-					var remaining: int = t.remaining_hp()
-					var applied := m.deal_damage(t, damage, dealer)
-					if e.get("overwhelm", false) and t.controller != dealer.controller and dealer.has_kw("overwhelm") and applied > remaining:
-						m.deal_damage(m.players[t.controller].base, applied - remaining, dealer)
+					var packet := damage_packet(t, damage, dealer)
+					if e.get("overwhelm", false) and t.controller != dealer.controller and dealer.has_kw("overwhelm"):
+						packet["overflow"] = t.remaining_hp()
+						packet["original_target"] = t.uid
+					packets.append(packet)
+				queue_damage(m, packets, {}, [], ctx)
+		"vehicle_salvo":
+			var victim: CardInst = targets[0]
+			var vehicles: Array = m.players[ctl].units_in(victim.arena()).filter(func(unit): return unit.has_trait("vehicle"))
+			queue_damage(m, vehicles.map(func(vehicle): return damage_packet(victim, vehicle.power(), vehicle)), {}, [], ctx)
 		"heal":
+			var healed := 0
 			for t in targets:
-				m.heal(t, t.damage if e.get("all_damage", false) else n)
+				healed += m.heal(t, t.damage if e.get("all_damage", false) else n)
+			if e.get("track_applied", false):
+				ctx["did"] = healed > 0
+				return DONE
 		"draw":
 			var who: String = e.get("who", "self")
 			var recipient := _effect_player(m, who, ctx)
@@ -183,15 +500,53 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"pay_resources":
 			m.pay(ctl, n)
 		"discount_next":
-			m.players[ctl].next_play_discounts.append({"phase": m.phase_serial,
-				"filter": e["filter"], "n": n, "uses": e.get("uses", 1), "plot_only": e.get("plot_only", false),
-				"shared_unit_keyword": e.get("shared_unit_keyword", false)})
+			var recipient := _effect_player(m, e.get("who", "self"), ctx)
+			if recipient >= 0:
+				m.players[recipient].next_play_discounts.append({"phase": m.phase_serial,
+					"filter": e["filter"], "n": -int(e["surcharge"]) if e.has("surcharge") else n,
+					"uses": e.get("uses", 1), "unlimited": e.get("unlimited", false),
+					"plot_only": e.get("plot_only", false), "shared_unit_keyword": e.get("shared_unit_keyword", false)})
+		"grant_next_exploit":
+			m.players[ctl].next_exploit.append({"phase": m.phase_serial, "n": n, "trait": e["trait"]})
+		"flip_leader_face":
+			if src and src.data.has("leader_faces"):
+				src.leader_face = 1 - src.leader_face
+				m.events.append({"t": "leader_flip", "uid": src.uid, "p": ctl})
 		"repeat_next_when_played":
 			var player: PlayerState = m.players[ctl]
 			if player.repeat_when_played_phase != m.phase_serial:
 				player.repeat_when_played_phase = m.phase_serial
 				player.repeat_when_played_count = 0
 			player.repeat_when_played_count += 1
+		"repeat_bounty":
+			var original: Dictionary = ctx.get("collected_bounty", {})
+			if original.is_empty():
+				ctx["did"] = false
+				return DONE
+			m.push_frame(original["effects"] + [{"op": "_bounty_collected", "original": original}], original["context"].duplicate())
+		"repeat_resolved_ability":
+			var original: Dictionary = ctx.get("resolved_ability", {})
+			if original.is_empty():
+				ctx["did"] = false
+				return DONE
+			m.push_frame(original["effects"], original["context"].duplicate())
+		"use_defeat_abilities":
+			if e.get("repeat_subject", false):
+				var subject := m.card(ctx.get("subject", 0))
+				if subject:
+					var abilities: Array = ctx.get("subject_defeat_abilities", [])
+					for index in range(abilities.size() - 1, -1, -1):
+						m.push_ability(subject, abilities[index],
+							ctx.get("subject_last_known", {}).merged({"ctl": ctl, "replayed_ability": true}))
+			elif not targets.is_empty():
+				var unit: CardInst = targets[0]
+				var abilities := unit.abilities_with("when_defeated")
+				if abilities.size() == 1:
+					m.push_ability(unit, abilities[0])
+				elif not abilities.is_empty():
+					var options := abilities.map(func(ability):
+						return {"label": ability["text"], "effects": ability["effects"]})
+					m.push_frame([{"op": "choose_one", "options": options}], {"ctl": ctl, "src": unit.uid})
 		"modify_next_unit":
 			var modifier := e.duplicate()
 			modifier["phase"] = m.phase_serial
@@ -201,6 +556,8 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"mill":
 			var player := _effect_player(m, e.get("who", "self"), ctx)
 			var deck: Array = m.players[player].deck
+			if not e.get("append_discards", false):
+				ctx["discarded_uids"] = []
 			ctx.erase("discarded_kind")
 			ctx.erase("discarded_cost")
 			ctx["did"] = not deck.is_empty()
@@ -209,8 +566,37 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				ctx["discarded_kind"] = discarded.card_type()
 				ctx["discarded_cost"] = discarded.cost()
 				ctx["discarded_uid"] = discarded.uid
+				ctx["discarded_uids"].append(discarded.uid)
 				m.discard_from_hand_or_deck(player, discarded)
 			return DONE
+		"reveal_deck_tops":
+			ctx["revealed_cost_matches"] = 0
+			for player in [ctl, m.opp(ctl)]:
+				var deck: Array = m.players[player].deck
+				if not deck.is_empty():
+					var top: CardInst = deck[0]
+					m.events.append({"t": "reveal_top", "uid": top.uid, "p": player})
+					if top.cost() >= int(e["min_cost"]):
+						ctx["revealed_cost_matches"] += 1
+		"reveal_deck_cards":
+			var owner: int = ctx.get("selected_player", ctl)
+			var revealed_cards: Array = m.players[owner].deck.slice(0, n)
+			ctx["revealed_cards"] = revealed_cards.map(func(card): return card.uid)
+			for revealed in revealed_cards:
+				m.events.append({"t": "reveal_top", "uid": revealed.uid, "p": owner})
+			ctx["did"] = not revealed_cards.is_empty()
+			return DONE
+		"bottom_revealed_cards":
+			var owner: int = ctx.get("selected_player", ctl)
+			var deck: Array = m.players[owner].deck
+			var to_bottom: Array = []
+			for uid in ctx.get("revealed_cards", []):
+				var revealed := m.card(uid)
+				if revealed in deck:
+					deck.erase(revealed)
+					to_bottom.append(revealed)
+			m._shuffle(to_bottom)
+			deck.append_array(to_bottom)
 		"exhaust_defender_resource":
 			var ps: PlayerState = m.players[_effect_player(m, "defending_player", ctx)]
 			for resource in ps.resources:
@@ -230,11 +616,30 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				else:
 					m.return_to_hand(src)
 			return DONE
+		"grant_discard_play":
+			var ids: Array = []
+			match e["cards"]:
+				"source": ids = [ctx.get("src", 0)]
+				"selected": ids = [ctx.get("it", 0)]
+				"discarded": ids = [ctx.get("discarded_uid", 0)]
+				"searched": ids = ctx.get("searched_discard_ids", [])
+			for uid in ids:
+				var candidate := m.card(uid)
+				if not candidate or candidate.zone != "discard":
+					continue
+				var player := candidate.owner if e.get("player") == "owner" else _effect_player(m, e.get("player", "self"), ctx)
+				var permissions: Dictionary = candidate.flags.get("discard_play_permissions", {})
+				var options := {"free": e.get("free", false), "discount": int(e.get("discount", 0)),
+					"ignore_aspects": e.get("ignore_aspects", false), "give_weakness": int(e.get("weakness", 0))}
+				var existing := m.discard_play_options(player, candidate)
+				if existing.is_empty() or m.play_cost(player, candidate, false, options) <= m.play_cost(player, candidate, false, existing):
+					permissions[player] = {"phase": m.phase_serial, "options": options}
+					candidate.flags["discard_play_permissions"] = permissions
 		"resource_selected_discard":
 			var selected := m.card(ctx.get("it", 0))
 			ctx["did"] = selected != null and selected.zone == "discard"
 			if ctx["did"]:
-				m.move_to_resources(ctl, selected, true)
+				m.move_to_resources(_effect_player(m, e.get("who", "self"), ctx), selected, true)
 			return DONE
 		"resource_self":
 			ctx["did"] = src != null and src.zone == "discard"
@@ -245,26 +650,57 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var defender := m.card(ctx.get("combat_defender", 0))
 			if defender and defender.zone == "discard" and not defender.is_token:
 				m.move_to_resources(ctl, defender, true)
+		"play_defeated_source":
+			ctx["did"] = (src != null and (src.zone == "discard" or (src.zone == "captured" and e.get("from_capture", false)))
+				and (not e.get("owner_only", false) or src.owner == ctl))
+			if ctx["did"] and m.arena_for(src) in m.rules.arenas:
+				if src.zone == "captured":
+					m.unlink_captive(src)
+				m._play_card(ctl, src, false, {"free": true, "ready": e.get("ready", false),
+					"defeat_at_regroup": e.get("defeat_at_regroup", false)})
+				ctx["it"] = src.uid
+				ctx["did"] = src.in_play()
+			else:
+				ctx["did"] = false
+			return DONE
 		"resource_top":
-			var deck: Array = m.players[ctl].deck
+			var recipient := _effect_player(m, e.get("who", "self"), ctx)
+			var deck: Array = m.players[recipient].deck
 			var count := mini(n, deck.size())
 			ctx["did"] = count > 0
 			for _i in count:
-				m.move_to_resources(ctl, deck[0], not e.get("ready", false))
+				m.move_to_resources(recipient, deck[0], not e.get("ready", false))
 			return DONE
 		"discard":
 			return _discard(m, e, ctx)
 		"shield", "experience", "advantage", "weakness":
+			var creator := _effect_player(m, e.get("creator", "self"), ctx)
+			if e.get("track_enemy_shield", false):
+				ctx["gave_enemy_shield"] = false
+			if e.get("record_targets", false):
+				ctx["selected_group"] = targets.map(func(unit): return unit.uid)
+			if e.has("chooser"):
+				ctx["did"] = not targets.is_empty() and n > 0
 			for t in targets:
 				for _i in n:
-					m.attach_token(t, op)
+					var token := m.attach_token(t, op, false, creator)
+					if token and e.get("defeat_created_at_regroup", false):
+						m._schedule_regroup_defeat(token, creator)
+				if n > 0 and t.in_play():
+					if e.get("track_enemy_shield", false) and t.controller != ctl:
+						ctx["gave_enemy_shield"] = true
+					m.notify_upgrades_attached(t)
 		"give_pair":
 			for t in targets:
 				for token in e["tokens"]:
-					m.attach_token(t, token)
+					m.attach_token(t, token, false, ctl)
+				if t.in_play():
+					m.notify_upgrades_attached(t)
 		"exhaust":
 			ctx["did"] = false
 			ctx["exhausted_count"] = 0
+			if e.get("record_all_targets", false):
+				ctx["selected_group"] = targets.map(func(unit): return unit.uid)
 			for t in targets:
 				if not t.exhausted and not _enemy_effect_immune(t, ctl, op):
 					m.exhaust(t, true)
@@ -274,8 +710,19 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				ctx["it"] = targets[0].uid
 			return DONE
 		"ready":
+			var readied := false
 			for t in targets:
+				readied = readied or (t.exhausted and t.can_ready())
 				m.exhaust(t, false)
+			if e.get("record_all_targets", false):
+				ctx["selected_group"] = targets.map(func(unit): return unit.uid)
+			if e.get("track_ready", false):
+				ctx["did"] = readied
+				ctx["it"] = targets[0].uid
+				return DONE
+		"no_base_attack":
+			for t in targets:
+				t.mods.append({"no_base_attack": true, "dur": "phase"})
 		"prevent_ready":
 			for t in targets:
 				var modifier := {"cannot_ready": true, "dur": e.get("dur", "round")}
@@ -285,17 +732,37 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"prevent_base_heal":
 			for player in m.players:
 				player.base.mods.append({"cannot_heal": true, "dur": "phase"})
+		"grant_temporary_ability":
+			for unit in targets:
+				unit.grant_modifier({"dur": e.get("dur", "phase"), "abilities": [e["ability"]]})
 		"defeat":
-			ctx.erase("defeated_power")
-			for t in targets:
-				if not _enemy_effect_immune(t, ctl, op):
-					ctx["defeated_power"] = t.power()
-					if t.is_base():
-						m.deal_damage(t, t.remaining_hp(), src, true)
-					else:
-						if t.in_play():
-							t.flags["lethal_source"] = src.uid if src and src.controller != t.controller else 0
-						m.defeat(t)
+			return _resolve_defeat_effect(m, e, ctx, targets)
+		"purge_defeated_namesakes":
+			var defeated_card := m.card(ctx.get("it", 0))
+			if defeated_card:
+				var victim: PlayerState = m.players[ctx["defeated_controller"]]
+				for copy in victim.hand + victim.deck:
+					if copy.name() == defeated_card.name():
+						m.discard_from_hand_or_deck(victim.index, copy)
+				m._shuffle(victim.deck)
+		"capture_selected":
+			ctx["did"] = m.capture(targets[0], m.card(ctx.get("it", 0)), ctl)
+			return DONE
+		"buy_attached_upgrade":
+			var upgrade: CardInst = targets[0]
+			m.pay(ctl, upgrade.cost())
+			if src and src.in_play() and src in upgrade_targets(m, ctl, upgrade, upgrade.is_pilot_upgrade()):
+				m.detach_upgrade(upgrade)
+				m.attach_upgrade(upgrade, src, {"ctl": ctl, "moved": true})
+			else:
+				m.defeat(upgrade)
+		"capture_defeated_subject":
+			var subject := m.card(ctx.get("subject", 0))
+			ctx["did"] = subject != null and subject.zone == "discard" and subject.owner == ctl and src != null and src.in_play()
+			if ctx["did"]:
+				m.players[ctl].discard.erase(subject)
+				m.hold_captive(src, subject)
+			return DONE
 		"defeat_target_upgrades":
 			for t in targets:
 				for upgrade in t.upgrades.duplicate():
@@ -303,13 +770,27 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"return_target_upgrades":
 			for t in targets:
 				for upgrade in t.upgrades.duplicate():
-					m.return_to_hand(upgrade)
+					if upgrade.cost() <= int(e.get("max_cost", 9999)) and not _enemy_effect_immune(upgrade, ctl, "bounce"):
+						m.return_to_hand(upgrade)
+		"defeat_shields":
+			for target in targets:
+				for upgrade in target.upgrades.duplicate():
+					if upgrade.is_token and upgrade.name() == "Shield":
+						m.defeat(upgrade)
 		"bounce":
 			ctx["did"] = false
-			for t in targets:
+			var return_targets := targets
+			if e.get("include_enemy_namesakes", false):
+				return_targets = targets + m.players[m.opp(ctl)].units.filter(func(unit):
+					return unit != targets[0] and not unit.is_leader_unit() and unit.name() == targets[0].name())
+			for t in return_targets:
 				if not _enemy_effect_immune(t, ctl, op):
+					var bounties: Array = t.abilities_with("bounty") if e.get("collect_bounties", false) else []
 					m.return_to_hand(t)
-					ctx["did"] = not t.in_play()
+					ctx["did"] = ctx["did"] or not t.in_play()
+					if not t.in_play():
+						for bounty in bounties:
+							m.push_ability(t, bounty, {"ctl": ctl})
 			if not targets.is_empty():
 				ctx["it"] = targets[0].uid
 			return DONE
@@ -324,7 +805,10 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			return DONE
 		"linked_bonus":
 			for t in targets:
-				t.mods.append({"p": e["p"], "kw": e["kw"], "while_source": src.uid, "source_entry": src.entry_serial})
+				var modifier := {"p": e["p"], "h": e.get("h", 0), "while_source": src.uid, "source_entry": src.entry_serial}
+				if e.has("kw"):
+					modifier["kw"] = e["kw"]
+				t.mods.append(modifier)
 		"skip_regroup_ready":
 			for t in targets:
 				t.flags["skip_regroup_ready"] = true
@@ -335,11 +819,21 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				m.events.append({"t": "reveal_top", "uid": deck[0].uid})
 			else:
 				ctx.erase("revealed")
+				ctx["did"] = false
+				return DONE
+		"draw_revealed":
+			var revealed := m.card(ctx.get("revealed", 0))
+			if revealed and revealed.zone == "deck" and m.players[ctl].deck.has(revealed):
+				m.players[ctl].deck.erase(revealed)
+				m.players[ctl].deck.push_front(revealed)
+				m.draw(ctl, 1)
 		"take_control":
 			var target: CardInst = targets[0]
 			var controller := m.opp(ctl) if e.get("who") == "opponent" else ctl
 			ctx["it"] = target.uid
 			ctx["did"] = m.take_control(target, controller)
+			if ctx["did"] and e.get("until_source_leaves", false) and src:
+				m.link_control_to_source(target, src)
 			if target.controller == controller:
 				if e.get("regroup_return", false):
 					target.flags["return_control_at_regroup"] = true
@@ -348,45 +842,70 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			return DONE
 		"buff":
 			var power := int(e.get("p", 0)) * multiplier
-			var hp := int(e.get("h", 0)) * multiplier
+			var hp := int(e.get("h", 0)) * multiplier if condition(m, e.get("hp_if", {}), ctx) else 0
 			for t in targets:
 				t.mods.append({"p": power, "h": hp, "dur": e.get("dur", "phase")})
 				m.events.append({"t": "buff", "uid": t.uid, "p": power, "h": hp})
 		"gain_kw":
 			for t in targets:
-				t.mods.append({"kw": e["kw"], "v": int(e.get("v", 1)), "dur": e.get("dur", "phase")})
+				t.grant_modifier({"kw": e["kw"], "v": int(e.get("v", 1)), "dur": e.get("dur", "phase")})
 				m.events.append({"t": "buff", "uid": t.uid, "kw": e["kw"]})
 		"blank_abilities":
 			for t in targets:
-				t.mods.append({"blank_abilities": true, "dur": "round"})
+				t.mods.append({"blank_abilities": true, "dur": e.get("dur", "round")})
 		"combat_first_strike":
 			for t in targets:
-				t.mods.append({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
+				t.grant_modifier({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
 		"reduce_attackers_power":
 			for t in targets:
-				t.mods.append({"abilities": [{"trigger": "constant", "flag": "enemy_attack_power", "p": -n}], "dur": "phase"})
+				t.grant_modifier({"abilities": [{"trigger": "constant", "flag": "enemy_attack_power", "p": -n}], "dur": "phase"})
 		"cannot_be_attacked":
 			for t in targets:
 				t.mods.append({"cannot_be_attacked": true, "dur": "phase"})
+		"block_combat_damage":
+			for t in targets:
+				t.mods.append({"no_combat_damage": true, "dur": "phase"})
+		"prevent_attack_damage":
+			for t in targets:
+				t.mods.append({"prevent_combat_damage": e.get("combat_only", false),
+					"prevent_all_damage": not e.get("combat_only", false), "dur": "attack"})
 		"extra_action":
 			m._extra_action = true
 		"lose_kw":
 			for t in targets:
 				t.mods.append({"lose_kw": e["kw"], "dur": e.get("dur", "phase")})
+		"suppress_keywords":
+			for t in targets:
+				t.mods.append({"suppress_keywords": true, "dur": "phase"})
+		"lose_trait":
+			for t in targets:
+				t.mods.append({"lose_trait": e["trait"], "dur": e.get("dur", "phase")})
+		"defeat_credit":
+			m.players[m.opp(ctl)].credits -= 1
+			m.events.append({"t": "credits", "p": m.opp(ctl), "n": -1})
+			if e.get("transfer", false):
+				m.players[ctl].credits += 1
+				m.events.append({"t": "credits", "p": ctl, "n": 1})
 		"token":
 			var recipient := _effect_player(m, e.get("who", "self"), ctx)
 			if recipient < 0:
 				return DONE
 			if e.get("name", "") == "credit":
 				m.players[recipient].credits += n
+				if n > 0:
+					m.token_created_this_phase[recipient] = true
 				m.events.append({"t": "credits", "p": recipient, "n": n})
 			else:
 				ctx.erase("it")
 				ctx["did"] = false
-				for _i in n:
+				for index in n:
 					var created := m.create_unit_token(recipient, e.get("name", "battle_droid"))
 					if created:
-						if e.get("ready", false):
+						if e.has("grant_keyword"):
+							created.grant_modifier({"kw": e["grant_keyword"], "v": 1, "dur": "phase"})
+						if e.get("give_experience", false):
+							m.attach_token(created, "experience")
+						if e.get("ready", false) or index < int(e.get("ready_count", 0)):
 							m.exhaust(created, false)
 						if e.get("no_base_attack", false):
 							created.mods.append({"no_base_attack": true, "dur": "phase"})
@@ -399,6 +918,7 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"force_token":
 			if not m.players[ctl].force_token:
 				m.players[ctl].force_token = true
+				m.token_created_this_phase[ctl] = true
 				m.events.append({"t": "force", "p": ctl})
 		"use_force":
 			if not m.players[ctl].force_token:
@@ -423,18 +943,214 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"attack_with", "support":
 			return _attack_with(m, e, ctx, targets)
 		"base_damage":
-			m.deal_damage(m.players[m.opp(ctl)].base, n, src)
-		"schedule_regroup", "schedule_action_start":
+			queue_damage(m, [damage_packet(m.players[m.opp(ctl)].base, n, src)], {}, [], ctx)
+		"schedule_selected_regroup":
+			var selected := m.card(ctx.get("it", 0))
+			if selected and selected.in_play():
+				m._schedule_entry_effect(m.next_regroup_effects, selected, ctl, e["effect"])
+		"schedule_regroup", "schedule_action_start", "schedule_initiative":
 			var delayed_context := {"ctl": ctl, "src": ctx.get("src", 0), "text": ctx.get("text", ""), "name": ctx.get("name", "")}
 			var schedule := m.next_regroup_effects if op == "schedule_regroup" else m.next_action_effects
+			if op == "schedule_initiative":
+				schedule = m.next_initiative_effects
 			schedule.append({"effects": e["effects"], "context": delayed_context})
 		"game_result":
 			m.set_winner(ctl if e.get("win", false) else m.opp(ctl), ctx.get("name", "Card ability"))
 		_:
 			push_warning("Effects: unknown op %s" % op)
 	ctx["did"] = true
-	if not targets.is_empty():
+	if not targets.is_empty() and not e.get("preserve_it", false):
 		ctx["it"] = targets[0].uid
+	return DONE
+
+
+static func damage_packet(target: CardInst, amount: int, source: CardInst, unpreventable := false, combat := false) -> Dictionary:
+	return {"target": target.uid, "amount": amount, "source": source.uid if source else 0,
+		"unpreventable": unpreventable, "combat": combat, "used": []}
+
+
+static func queue_damage(m: Match, packets: Array, options := {}, continuation := [], ctx := {}) -> void:
+	if not packets.is_empty() or not continuation.is_empty():
+		m.push_frame([{"op": "_damage_packets", "packets": packets}.merged(options)] + continuation, ctx)
+
+
+static func _token_production_count(m: Match, ctx: Dictionary, player: int, count: int, targets: Array):
+	var candidates: Array = m.players[player].units.filter(func(unit): return unit.has_constant("double_tokens_on_defeat"))
+	if candidates.is_empty() and not ctx.has("_token_targets"):
+		return count
+	if not ctx.has("_token_targets"):
+		ctx["_token_targets"] = targets
+		_ask(m, ctx, "target", "Defeat Moff Jerjerrod to double the tokens?", candidates.map(func(unit): return unit.uid),
+			0, 1, {"op": "defeat"}, player)
+		return null
+	var selected: Array = ctx.get("_choice", [])
+	ctx.erase("_choice")
+	ctx.erase("_token_targets")
+	if selected.is_empty():
+		return count
+	var cost := m.card(selected[0])
+	if cost and cost.in_play():
+		m.defeat(cost)
+		if not cost.in_play():
+			return count * 2
+	return count
+
+
+static func resolve_damage_packet(m: Match, packet: Dictionary, ctx: Dictionary, trigger_frames: Array):
+	var depth := m.frames.size()
+	while int(packet["amount"]) > 0:
+		var target := m.card(packet["target"])
+		var source := m.card(packet["source"])
+		if not m.can_deal_damage(target, source, packet["combat"]):
+			break
+		if packet.has("sacrifice"):
+			var proposal: Dictionary = packet["sacrifice"]
+			var chosen: Array = ctx["_choice"]
+			ctx.erase("_choice")
+			packet.erase("sacrifice")
+			DamageReplacements.apply(m, packet, proposal, m.card(chosen[0]) if not chosen.is_empty() else null)
+			_hold_created_frames(m, depth, trigger_frames)
+			continue
+		var options := DamageReplacements.options(m, packet)
+		if options.is_empty():
+			var dealt := m.deal_damage(target, packet["amount"], source, packet["unpreventable"], packet["combat"], true)
+			_hold_created_frames(m, depth, trigger_frames)
+			return dealt
+		var chooser: int = m.active if options.any(func(rule): return rule["card"].controller == m.active) else options[0]["card"].controller
+		options = options.filter(func(rule): return rule["card"].controller == chooser)
+		var optional := options.all(func(rule): return rule.get("optional", false))
+		if not ctx.has("_choice") and (optional or options.size() > 1):
+			var labels := options.map(func(rule): return "%s · %s" % [rule["card"].name(), rule["text"]])
+			var picks := range(options.size())
+			if optional:
+				picks.append(-1)
+				labels.append("Decline")
+			_ask(m, ctx, "option", "Resolve damage to %s (%d)" % [target.name(), packet["amount"]], picks, 1, 1,
+				{"op": "damage_replacement"}, chooser)
+			m.pending["labels"] = labels
+			return null
+		var index: int = ctx.get("_choice", [0])[0]
+		ctx.erase("_choice")
+		if index < 0:
+			packet["used"].append_array(options.map(func(rule): return rule["key"]))
+			continue
+		var selected: Dictionary = options[index]
+		packet["used"].append(selected["key"])
+		if selected["mode"] == "sacrifice":
+			packet["sacrifice"] = selected
+			_ask(m, ctx, "target", "Defeat a unit to prevent this damage", selected["eligible"].map(func(unit): return unit.uid),
+				0, 1, {"op": "defeat"}, chooser)
+			return null
+		DamageReplacements.apply(m, packet, selected)
+		_hold_created_frames(m, depth, trigger_frames)
+	return 0
+
+
+static func _hold_created_frames(m: Match, depth: int, held: Array) -> void:
+	if m.frames.size() > depth:
+		held.append_array(m.frames.slice(depth))
+		m.frames.resize(depth)
+
+
+static func _resolve_defeat_effect(m: Match, e: Dictionary, ctx: Dictionary, targets: Array) -> int:
+	if not ctx.has("_defeat_work"):
+		ctx.erase("defeated_power")
+		ctx.erase("defeated_upgrade_count")
+		ctx["_defeat_work"] = {"targets": targets, "index": 0, "defeated": 0, "enemies": 0,
+			"power": 0, "protected": 0, "triggers": []}
+	var work: Dictionary = ctx["_defeat_work"]
+	var source := m.card(ctx.get("src", 0))
+	var depth := m.frames.size()
+	while int(work["index"]) < work["targets"].size():
+		var target: CardInst = work["targets"][work["index"]]
+		if _enemy_effect_immune(target, ctx["ctl"], "defeat"):
+			work["index"] += 1
+			continue
+		var protectors := m.base_upgrade_protectors(target)
+		if not protectors.is_empty() and not ctx.has("_choice"):
+			_ask(m, ctx, "target", "Defeat a friendly unit instead of the base upgrade?", protectors.map(func(unit): return unit.uid),
+				0, 1, {"op": "defeat"}, target.attached_to.controller)
+			return SUSPEND
+		var choice: Array = ctx.get("_choice", [])
+		ctx.erase("_choice")
+		if not choice.is_empty():
+			m.defeat(m.card(choice[0]))
+			work["protected"] += 1
+		else:
+			if e.get("remember_host", false) and target.attached_to:
+				ctx["defeated_upgrade_host"] = target.attached_to.uid
+			ctx["defeated_power"] = target.power()
+			if e.get("remember_upgrade_count", false):
+				ctx["defeated_upgrade_count"] = target.upgrades.size()
+			if target.is_base():
+				m.deal_damage(target, target.remaining_hp(), source, true)
+			else:
+				var previous_zone := target.zone
+				var original_controller := target.controller
+				if target.in_play():
+					target.flags["lethal_source"] = source.uid if source and source.controller != target.controller else 0
+				m.defeat(target, false, not protectors.is_empty())
+				if target.zone != previous_zone:
+					work["defeated"] += 1
+					work["enemies"] += int(original_controller != ctx["ctl"])
+					work["power"] += int(ctx["defeated_power"])
+					ctx["defeated_controller"] = original_controller
+		_hold_created_frames(m, depth, work["triggers"])
+		work["index"] += 1
+	m.frames.append_array(work["triggers"])
+	if e.get("track_defeats", false):
+		ctx["effect_defeats"] = work["defeated"]
+	if e.get("track_enemy_defeats", false):
+		ctx["effect_enemy_defeats"] = work["enemies"]
+	if e.get("track_defeated_power", false):
+		ctx["combined_defeated_power"] = work["power"]
+	ctx["it"] = work["targets"][0].uid
+	ctx["did"] = work["defeated"] > 0 if e.get("must_defeat", false) or work["protected"] > 0 else true
+	ctx.erase("_defeat_work")
+	return DONE
+
+
+static func _resolve_damage_batch(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var batch: Dictionary = ctx["_damage_batch"]
+	while int(batch["index"]) < batch["packets"].size():
+		var packet: Dictionary = batch["packets"][batch["index"]]
+		var applied = resolve_damage_packet(m, packet, ctx, batch["trigger_frames"])
+		if applied == null:
+			return SUSPEND
+		var target := m.card(packet["target"])
+		if packet.has("overflow") and packet["original_target"] == packet["target"] and applied > int(packet["overflow"]):
+			var overflow := damage_packet(m.players[target.controller].base, int(applied) - int(packet["overflow"]), m.card(packet["source"]))
+			batch["packets"].insert(int(batch["index"]) + 1, overflow)
+		if applied > 0 and target:
+			if e.get("indirect", false):
+				m.indirect_damage_phase[ctx["ctl"]] = m.phase_serial
+				if target.is_base():
+					ctx["indirect_base_hit"] = true
+				else:
+					ctx["indirect_units"].append(target)
+					var depth := m.frames.size()
+					for player in m.players:
+						m.player_trigger(player.index, "indirect_damage_to_unit", {"subject": target.uid, "it": target.uid})
+					_hold_created_frames(m, depth, batch["trigger_frames"])
+			if e.get("defeated_clone", false) and target.in_play() and m._would_defeat_from_hp(target):
+				batch["clone_players"].append(target.controller)
+			if e.get("track_friendly_applied", false) and target.controller == ctx["ctl"]:
+				ctx["damaged_friendly"] = true
+		if e.get("track_applied", false):
+			ctx["damage_dealt"] += int(applied)
+		if e.get("remember_damaged", false):
+			var remembered: Array = ctx.get("prior_damage_targets", [])
+			remembered.append(packet["target"])
+			ctx["prior_damage_targets"] = remembered
+		batch["index"] += 1
+	if not m.is_over():
+		m.frames.append_array(batch["trigger_frames"])
+		if e.get("resolve_defeat", false):
+			m._state_based()
+		for player in batch["clone_players"]:
+			m.create_unit_token(player, "clone_trooper")
+	ctx.erase("_damage_batch")
+	ctx["did"] = int(ctx.get("damage_dealt", 0)) >= int(e["minimum_dealt"]) if e.has("minimum_dealt") else true
 	return DONE
 
 
@@ -450,11 +1166,76 @@ static func _effect_count(m: Match, e: Dictionary, ctx: Dictionary, src: CardIns
 	match e.get("count_from", ""):
 		"defender_cost": return int(ctx.get("combat", {}).get("defender_cost", 0))
 		"resources": return ps.resources.size()
+		"enemy_resources": return m.players[m.opp(p)].resources.size()
 		"hand": return ps.hand.size()
+		"subject_cost":
+			var subject := m.card(ctx.get("subject", 0))
+			return subject.cost() if subject else 0
+		"source_remaining_hp": return maxi(0, src.remaining_hp()) if src else 0
+		"own_base_damage": return ps.base.damage
+		"hand_discard_count": return int(ctx.get("hand_discard_count", 0))
+		"effect_enemy_defeats": return int(ctx.get("effect_enemy_defeats", 0))
+		"combined_defeated_power": return int(ctx.get("combined_defeated_power", 0))
+		"milled_odd":
+			return ctx.get("discarded_uids", []).filter(func(uid): return m.card(uid).cost() % 2 != 0).size()
+		"discarded_cost_difference":
+			var discarded: Array = ctx.get("discarded_uids", [])
+			return absi(m.card(discarded[0]).cost() - m.card(discarded[1]).cost()) if discarded.size() == 2 else 0
+		"milled_distinct_aspects":
+			var aspects := {}
+			for uid in ctx.get("discarded_uids", []):
+				for aspect in m.card(uid).aspects():
+					aspects[aspect] = true
+			return aspects.size()
+		"heavily_damaged_bases": return m.players.filter(func(player): return player.base.damage >= 15).size()
+		"discard_selected_count": return int(ctx.get("discard_selected_count", 0))
+		"defeated_upgrade_count": return int(ctx.get("defeated_upgrade_count", 0))
+		"republic_leaders": return ps.leaders().filter(func(leader): return leader.has_trait("republic")).size()
+		"milled_force":
+			return ctx.get("discarded_uids", []).filter(func(uid):
+				var milled := m.card(uid)
+				return milled != null and milled.has_trait("force")).size()
 		"friendly_target_arena": return ps.units_in(targets[0].arena()).size() if not targets.is_empty() else 0
+		"target_damage": return targets[0].damage if not targets.is_empty() else 0
 		"source_damage": return int(ctx.get("lki_damage", src.damage)) if src else 0
+		"source_cost": return src.cost() if src else 0
+		"non_advantage_upgrades_on_host":
+			return src.attached_to.upgrades.filter(func(upgrade): return upgrade.name().to_lower() != "advantage").size() if src and src.attached_to else 0
+		"friendly_credits": return ps.credits
+		"distinct_friendly_names":
+			var names := {}
+			for unit in ps.units:
+				names[unit.name().to_lower()] = true
+			return names.size()
+		"defeated_credits": return int(ctx.get("defeated_credits", 0))
+		"resources_paid_now": return int(ctx.get("resources_paid_now", 0))
+		"force_debuff": return 3 if ps.units.any(func(unit): return unit.has_trait("force")) else 2
+		"experience_by_friendly_aspect":
+			return 2 if condition(m, {"friendly_unit_any_aspect": ["cunning", "vigilance"]}, ctx) else 1
+		"returned_resources": return int(ctx.get("returned_resources", 0))
+		"friendly_unit_damage":
+			var total := 0
+			for unit in ps.units:
+				total += unit.damage
+			return total
+		"one_plus_source_upgraded": return 2 if src and not src.upgrades.is_empty() else 1
+		"weaker_friendly_units":
+			var power: int = targets[0].power()
+			return ps.units.filter(func(unit): return unit.power() < power).size()
+		"selected_cost":
+			var selected := m.card(ctx.get("it", 0))
+			return selected.cost() if selected else 0
+		"naboo_base_weakness": return 2 if ps.base.has_trait("naboo") else 1
 		"source_power": return int(ctx["lki_power"]) if ctx.has("lki_power") else (src.power(m.attack.get("a", 0) == src.uid) if src else 0)
 		"exhausted_count": return int(ctx.get("exhausted_count", 0))
+		"healed": return int(ctx.get("healed_amount", 0))
+		"damage_dealt": return int(ctx.get("damage_dealt", 0))
+		"revealed_cost_matches": return int(ctx.get("revealed_cost_matches", 0))
+		"named_cards_in_hand":
+			var owner := _effect_player(m, e["count_player"], ctx)
+			return m.players[owner].hand.filter(func(card): return card.name().to_lower() == ctx.get("named_card", "")).size()
+		"effect_defeats": return int(ctx.get("effect_defeats", 0))
+		"effect_defeated_tokens": return int(ctx.get("effect_defeats", 0)) + int(ctx.get("defeated_credits", 0))
 		"target_aspects":
 			var icons := {}
 			if not targets.is_empty():
@@ -488,17 +1269,28 @@ static func _effect_count(m: Match, e: Dictionary, ctx: Dictionary, src: CardIns
 static func _zone_choice(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var ctl: int = ctx.get("ctl", 0)
 	var op: String = e["op"]
-	var pool: Array = m.players[ctl].discard if op == "recover" else (m.players[m.opp(ctl)].units if op == "opponent_defeat" else m.players[m.opp(ctl)].hand)
+	var subject := _effect_player(m, e.get("who", "opponent"), ctx)
+	var pool: Array = m.players[ctl].discard if op == "recover" else (m.players[m.opp(ctl)].units if op == "opponent_defeat" else m.players[subject].hand)
 	if op == "recover" and e.get("other_discard", false):
 		pool = pool + m.players[m.opp(ctl)].discard
+	if op == "recover" and e.get("only_enemy_discard", false):
+		pool = m.players[m.opp(ctl)].discard
 	var options: Array = []
 	for card in pool:
 		if op == "recover":
+			if e.get("only_selected", false) and card.uid != ctx.get("it", 0):
+				continue
+			if e.get("discarded_by_effect", false) and card.uid not in ctx.get("discarded_uids", []):
+				continue
+			if e.has("not_name") and card.name().to_lower() == e["not_name"]:
+				continue
 			if e.get("kind", "card") != "card" and card.card_type() != e["kind"]:
 				continue
 			if e.get("trait", "") != "" and not card.has_trait(e["trait"]):
 				continue
 			if e.has("not_trait") and card.has_trait(e["not_trait"]):
+				continue
+			if e.has("unique") and card.unique() != e["unique"]:
 				continue
 			if e.has("aspect") and not e["aspect"] in card.aspects():
 				continue
@@ -514,6 +1306,8 @@ static func _zone_choice(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	if ctx.has("_choice") or e.get("all", false):
 		var selection: Array = ctx.get("_choice", options).duplicate()
 		ctx.erase("_choice")
+		if e.get("random_one", false) and not selection.is_empty():
+			selection = [selection[m.rng.randi_range(0, selection.size() - 1)]]
 		if op == "recover":
 			ctx["it"] = selection[0] if not selection.is_empty() else 0
 			ctx["discard_selected_count"] = selection.size()
@@ -542,6 +1336,13 @@ static func _zone_choice(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	if options.is_empty():
 		ctx["did"] = false
 		return DONE
+	if e.get("different_selection_names", false):
+		var names := {}
+		for uid in options:
+			names[m.card(uid).name().to_lower()] = true
+		if names.size() < int(e["count"]):
+			ctx["did"] = false
+			return DONE
 	var chooser: int = m.opp(ctl) if op == "opponent_defeat" else ctl
 	var saved_ctl: int = ctx.get("ctl", 0)
 	ctx["ctl"] = chooser
@@ -581,6 +1382,363 @@ static func _heal_up_to(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	m.pending["labels"] = amounts.map(func(amount): return "Heal %d" % amount)
 	return SUSPEND
 
+
+static func _select_unit_pair(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var selected: Array = ctx.get("_paired_units", [])
+	var require_both: bool = e.get("require_both", false)
+	var selectors: Array = e["selectors"]
+	if selected.is_empty() and require_both and candidates(m, selectors[1].merged({"arena_of_it": false}, true), ctx).is_empty():
+		return DONE
+	for index in range(selected.size(), selectors.size()):
+		var chooser := "opponent" if e.get("each_player", false) and index == 1 else "self"
+		var picked = _targets(m, {"op": "select", "t": selectors[index], "chooser": chooser}, ctx)
+		if picked == null:
+			ctx["_paired_units"] = selected
+			return SUSPEND
+		if picked.is_empty():
+			if require_both:
+				ctx.erase("_paired_units")
+				return DONE
+			selected.append(0)
+		else:
+			var unit: CardInst = picked[0]
+			ctx["it"] = unit.uid
+			selected.append(unit.uid)
+	ctx.erase("_paired_units")
+	var action: Dictionary = e["effect"]
+	var source := m.card(ctx.get("src", 0))
+	if action["op"] == "exchange_damage":
+		var first := m.card(selected[0])
+		var second := m.card(selected[1])
+		var first_power := first.power()
+		var second_power := second.power()
+		queue_damage(m, [damage_packet(second, first_power, first), damage_packet(first, second_power, second)], {}, [], ctx)
+		return DONE
+	if action["op"] == "exchange":
+		var first := m.card(selected[0])
+		var second := m.card(selected[1])
+		if not m.exchange_control(first, second):
+			return DONE
+		if action.get("until_regroup", false):
+			first.flags["return_control_at_regroup"] = true
+			second.flags["return_control_at_regroup"] = true
+		if action.get("difference_credits", false) and first.cost() != second.cost():
+			var cheaper := first if first.cost() < second.cost() else second
+			m.players[cheaper.controller].credits += absi(first.cost() - second.cost())
+			m.token_created_this_phase[cheaper.controller] = true
+			m.events.append({"t": "credits", "p": cheaper.controller, "n": absi(first.cost() - second.cost())})
+		return DONE
+	var affected := selected
+	var damage: Array = []
+	if action["op"] == "damage_others":
+		affected = m.all_units().map(func(unit): return unit.uid).filter(func(uid): return uid not in selected)
+	for uid in affected:
+		var unit := m.card(uid)
+		if not unit or not unit.in_play():
+			continue
+		if action["op"] == "defeat":
+			if not _enemy_effect_immune(unit, ctx["ctl"], "defeat"):
+				unit.flags["lethal_source"] = source.uid if source and source.controller != unit.controller else 0
+				m.defeat(unit)
+		elif action["op"] == "buff_group":
+			unit.mods.append({"dur": "phase", "p": action["p"], "h": action["h"]})
+			unit.grant_modifier({"dur": "phase", "kw": action["kw"], "v": 1})
+			m.events.append({"t": "buff", "uid": unit.uid})
+		else:
+			damage.append(damage_packet(unit, action["n"], source))
+	queue_damage(m, damage, {}, [], ctx)
+	return DONE
+
+
+static func _hand_to_deck_end(m: Match, ctx: Dictionary) -> int:
+	var player: PlayerState = m.players[ctx["ctl"]]
+	if ctx.has("_choice"):
+		var pick: int = ctx["_choice"][0]
+		ctx.erase("_choice")
+		if ctx.has("_deck_card"):
+			var chosen := m.card(ctx["_deck_card"])
+			ctx.erase("_deck_card")
+			player.hand.erase(chosen)
+			chosen.zone = "deck"
+			if pick == 0:
+				player.deck.push_front(chosen)
+			else:
+				player.deck.append(chosen)
+			return DONE
+		ctx["_deck_card"] = pick
+		_ask(m, ctx, "option", "Put the card on your deck", [0, 1], 1, 1)
+		m.pending["labels"] = ["Top", "Bottom"]
+		return SUSPEND
+	if player.hand.is_empty():
+		return DONE
+	_ask(m, ctx, "hand", "Choose a card from your hand", player.hand.map(func(card): return card.uid), 1, 1)
+	return SUSPEND
+
+
+static func _arrange_top_cards(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var player: PlayerState = m.players[ctx["ctl"]]
+	var mode: String = e["mode"]
+	var state: Dictionary = ctx.get("_arrange_top", {})
+	if state.is_empty():
+		var top := player.deck.slice(0, int(e["n"]))
+		if top.is_empty():
+			return DONE
+		var ids := top.map(func(card): return card.uid)
+		state = {"ids": ids, "stage": 0}
+		ctx["_arrange_top"] = state
+		if e.has("damage_aspect") or mode == "split":
+			for card in top:
+				m.events.append({"t": "reveal_top", "uid": card.uid, "p": player.index})
+			if e.has("damage_aspect"):
+				var damage := top.filter(func(card): return e["damage_aspect"] in card.aspects()).size()
+				if damage > 0:
+					queue_damage(m, [damage_packet(m.players[m.opp(player.index)].base, damage, m.card(ctx.get("src", 0)))], {}, [e], ctx)
+					return DONE
+	var options: Array = state["ids"]
+	if ctx.has("_choice"):
+		var chosen: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		if state["stage"] == 0:
+			for uid in chosen:
+				var card := m.card(uid)
+				if mode == "bottom":
+					m.put_unit_on_bottom(card)
+				else:
+					m.discard_from_hand_or_deck(player.index, card)
+				options.erase(uid)
+			state["stage"] = 1
+		else:
+			if mode == "split":
+				var drawn := m.card(chosen[0])
+				player.deck.erase(drawn)
+				player.deck.push_front(drawn)
+				m.draw(player.index, 1)
+				for uid in options:
+					if uid != drawn.uid:
+						m.discard_from_hand_or_deck(player.index, m.card(uid))
+			else:
+				chosen.reverse()
+				for uid in chosen:
+					m.put_unit_on_bottom(m.card(uid), true)
+			ctx.erase("_arrange_top")
+			return DONE
+	if options.is_empty():
+		ctx.erase("_arrange_top")
+		return DONE
+	if state["stage"] == 0:
+		var count := mini(options.size(), 2 if mode == "split" else int(e.get("max_discard", options.size())))
+		_ask(m, ctx, "search", "Choose cards for the bottom" if mode == "bottom" else "Choose cards to discard",
+			options, count if mode == "split" else 0, count, e, m.opp(player.index) if mode == "split" else player.index)
+	else:
+		var count := 1 if mode == "split" else options.size()
+		_ask(m, ctx, "search", "Choose one to draw" if mode == "split" else "Choose the remaining cards in top-to-bottom order",
+			options, count, count, e)
+	return SUSPEND
+
+
+static func _reveal_own_hand_card(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var player: PlayerState = m.players[ctx["ctl"]]
+	if ctx.has("_choice"):
+		var selected: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		ctx["did"] = not selected.is_empty()
+		if not selected.is_empty():
+			ctx["revealed"] = selected[0]
+			m._log("%s revealed %s." % [player.display_name, m.card(selected[0]).title()])
+			m.player_trigger(player.index, "hand_revealed_or_discarded")
+			if not m.players[m.opp(player.index)].is_ai:
+				m.push_frame([{"op": "_acknowledge_disclosure", "cards": selected}], {"ctl": m.opp(player.index)})
+		return DONE
+	var eligible := player.hand.filter(func(card):
+		if e.get("source_only", false):
+			return card.uid == ctx["src"]
+		return card.card_type() == e["kind"])
+	var options := eligible.map(func(card): return card.uid)
+	if options.is_empty():
+		ctx["did"] = false
+		return DONE
+	_ask(m, ctx, "hand", "Reveal a card from your hand", options, 0 if e.get("optional", false) else 1, 1, e)
+	return SUSPEND
+
+
+static func _owner_chooses_deck_position(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	if ctx.has("_deck_position_unit"):
+		var unit := m.card(ctx["_deck_position_unit"])
+		m.put_unit_on_bottom(unit, ctx["_choice"][0] == 0)
+		ctx.erase("_deck_position_unit")
+		ctx.erase("_choice")
+		return DONE
+	var targets = _targets(m, e, ctx)
+	if targets == null:
+		return SUSPEND
+	if targets.is_empty():
+		return DONE
+	var unit: CardInst = targets[0]
+	ctx["_deck_position_unit"] = unit.uid
+	_ask(m, ctx, "option", "Return %s to the top or bottom of the deck?" % unit.name(), [0, 1], 1, 1, e, unit.owner)
+	m.pending["labels"] = ["Top of deck", "Bottom of deck"]
+	return SUSPEND
+
+
+static func _name_card(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var player: int = ctx["ctl"]
+	if ctx.has("_choice"):
+		var selected: String = ctx["_card_names"][ctx["_choice"][0]]
+		ctx.erase("_choice")
+		ctx.erase("_card_names")
+		ctx["named_card"] = selected.to_lower()
+		m._log("Named %s." % selected)
+		if e.has("rule"):
+			var rule := {"effect": e["rule"], "name": ctx["named_card"], "player": player}
+			if e["rule"] == "phase_ban":
+				rule["phase"] = m.phase_serial
+			else:
+				var source := m.card(ctx["src"])
+				if not source or not source.in_play():
+					return DONE
+				rule["source"] = source.uid
+				rule["entry"] = source.entry_serial
+			m.named_card_rules.append(rule)
+		return DONE
+	var names := {}
+	for data in m.lib.cards.values():
+		var name: String = data.get("name", "")
+		if not name.is_empty():
+			names[name.to_lower()] = name
+	for unit in m.all_units():
+		names[unit.name().to_lower()] = unit.name()
+	for token_name in ["Shield", "Experience", "Advantage", "Weakness", "Credit"]:
+		names[token_name.to_lower()] = token_name
+	var labels := names.values()
+	labels.sort_custom(func(left, right): return left.naturalnocasecmp_to(right) < 0)
+	ctx["_card_names"] = labels
+	_ask(m, ctx, "name_card", "Search by card name", range(labels.size()), 1, 1, e)
+	m.pending["labels"] = labels
+	if e.get("look_at_hand", false):
+		m.pending["reveal"] = m.players[m.opp(player)].hand.map(func(card): return card.uid)
+	return SUSPEND
+
+
+static func _inspect_deck_top(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var controller: int = ctx["ctl"]
+	var resolution: String = e["resolution"]
+	var play_effect := {"op": "play_from_hand", "source_zone": "deck_top", "kind": "card",
+		"discount": int(e.get("discount", 0)),
+		"free": m.players[controller].base.remaining_hp() <= int(e.get("free_at_base_hp", -1))}
+	if ctx.has("_inspected_top"):
+		var selected: Array = ctx["_choice"]
+		var uid: int = ctx["_inspected_top"]
+		ctx["revealed"] = uid
+		var player: int = ctx.get("_inspected_player", controller)
+		ctx.erase("_choice")
+		ctx.erase("_inspected_top")
+		ctx.erase("_inspected_player")
+		if selected.is_empty() or resolution == "inspect":
+			return DONE
+		var top := m.card(uid)
+		match resolution:
+			"draw_named":
+				m.events.append({"t": "reveal_top", "uid": uid, "p": player})
+				m.draw(player, 1)
+			"play", "play_or_discard":
+				if selected[0] == 0:
+					m.push_frame([play_effect], {"ctl": controller, "src": ctx["src"], "_choice": [uid]})
+				elif selected[0] == 1:
+					m.discard_from_hand_or_deck(player, top)
+			"discard":
+				m.discard_from_hand_or_deck(player, top)
+			"bottom":
+				m.players[player].deck.pop_front()
+				m.players[player].deck.append(top)
+			"draw_or_discard":
+				if selected[0] == 0:
+					m.draw(player, 1)
+				else:
+					m.discard_from_hand_or_deck(player, top)
+					m.heal(m.players[player].base, 3)
+		return DONE
+	var available := [controller, m.opp(controller)].filter(func(player): return not m.players[player].deck.is_empty())
+	if e["deck"] == "self":
+		available = available.filter(func(player): return player == controller)
+	if available.is_empty():
+		ctx["did"] = false
+		return DONE
+	var optional: bool = e.get("optional", false)
+	if e["deck"] == "choose" and (available.size() > 1 or optional) and not ctx.has("_choice"):
+		_ask(m, ctx, "option", "Choose a deck to reveal from" if resolution == "reveal" else "Choose a deck to inspect",
+			available, 0 if optional else 1, 1, e)
+		m.pending["labels"] = available.map(func(player): return m.players[player].display_name)
+		return SUSPEND
+	if ctx.has("_choice") and ctx["_choice"].is_empty():
+		ctx.erase("_choice")
+		ctx["did"] = false
+		return DONE
+	var player: int = ctx["_choice"][0] if ctx.has("_choice") else available[0]
+	ctx.erase("_choice")
+	if resolution == "reveal":
+		var top: CardInst = m.players[player].deck[0]
+		ctx["revealed"] = top.uid
+		ctx["did"] = true
+		m.events.append({"t": "reveal_top", "uid": top.uid, "p": player})
+		return DONE
+	var top_cards := available.map(func(owner): return m.players[owner].deck[0].uid) if e["deck"] == "all" else [m.players[player].deck[0].uid]
+	ctx["_inspected_top"] = top_cards[0]
+	ctx["_inspected_player"] = player
+	match resolution:
+		"draw_named":
+			var top := m.card(top_cards[0])
+			var matches_name: bool = top.name().to_lower() == ctx.get("named_card", "")
+			_ask(m, ctx, "search", "Reveal and draw the named card?" if matches_name else "The top card has a different name",
+				top_cards if matches_name else [], 0, 1 if matches_name else 0, e)
+		"play", "play_or_discard":
+			var choices: Array = [2]
+			var labels: Array = ["Leave on top"]
+			var top := m.card(top_cards[0])
+			if not _hand_play_modes(m, controller, top, play_effect, _hand_play_options(play_effect)).is_empty():
+				choices.push_front(0)
+				labels.push_front("Play for free" if play_effect["free"] else ("Play with a %d cost reduction" % play_effect["discount"] if play_effect["discount"] > 0 else "Play"))
+			if resolution == "play_or_discard":
+				choices.insert(choices.size() - 1, 1)
+				labels.insert(labels.size() - 1, "Discard")
+			_ask(m, ctx, "option", "Choose what to do with the top card", choices, 1, 1, e)
+			m.pending["labels"] = labels
+		"draw_or_discard":
+			_ask(m, ctx, "option", "Choose what to do with the top card", [0, 1], 1, 1, e)
+			m.pending["labels"] = ["Draw", "Discard and heal 3"]
+		"inspect":
+			_ask(m, ctx, "search", "Top cards of both decks" if e["deck"] == "all" else "Top card of the deck", [], 0, 0, e)
+		_:
+			_ask(m, ctx, "search", "Discard the top card?" if resolution == "discard" else "Put the top card on the bottom?",
+				top_cards, 0, 1, e)
+	m.pending["reveal"] = top_cards
+	return SUSPEND
+
+
+static func _exhaust_unless_paid(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var cost := int(e["n"])
+	if ctx.has("_exhaust_tax_target"):
+		var target := m.card(ctx["_exhaust_tax_target"])
+		if ctx["_choice"][0] == 1 and m.players[target.controller].available() >= m.payment_cost(target.controller, cost):
+			m.pay(target.controller, cost)
+		elif not _enemy_effect_immune(target, ctx["ctl"], "exhaust"):
+			m.exhaust(target)
+		ctx.erase("_choice")
+		ctx.erase("_exhaust_tax_target")
+		return DONE
+	var targets = _targets(m, e, ctx)
+	if targets == null:
+		return SUSPEND
+	if targets.is_empty():
+		return DONE
+	var target: CardInst = targets[0]
+	if m.players[target.controller].available() < m.payment_cost(target.controller, cost):
+		if not _enemy_effect_immune(target, ctx["ctl"], "exhaust"):
+			m.exhaust(target)
+		return DONE
+	ctx["_exhaust_tax_target"] = target.uid
+	_ask(m, ctx, "yesno", "Pay %d resources to keep %s ready?" % [cost, target.title()], [1, 0], 1, 1, e, target.controller)
+	return SUSPEND
+
 ## Returns Array[CardInst], or null when the controller must choose (pending set).
 static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 	var t: Dictionary = e["t"]
@@ -593,6 +1751,8 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 			return [card] if card and card.entry_serial == t["serial"] and (card.in_play() or card.zone == "upgrade") else []
 		"self":
 			return [src] if src and (src.in_play() or src.zone in ["leader", "upgrade", "base"]) else []
+		"source_card":
+			return [src] if src else []
 		"it":
 			var it := m.card(ctx.get("it", 0))
 			return [it] if it and (it.in_play() or it.zone == "base") else []
@@ -602,6 +1762,13 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 		"remembered":
 			var remembered := m.card(ctx.get(t["key"], 0))
 			return [remembered] if remembered and remembered.in_play() else []
+		"selected_group":
+			var units := []
+			for uid in ctx.get("selected_group", []):
+				var unit := m.card(uid)
+				if unit and unit.in_play():
+					units.append(unit)
+			return units
 		"subject_base":
 			var subject_player: int = ctx.get("subject_player", -1)
 			return [m.players[subject_player].base] if subject_player >= 0 else []
@@ -611,9 +1778,11 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 			return [m.players[ctl].base]
 		"enemy_base":
 			return [m.players[m.opp(ctl)].base]
+		"defending_base":
+			return [m.players[_effect_player(m, "defending_player", ctx)].base]
 		"defender":
-			var d := m.card(m.attack.get("t", 0))
-			return [d] if d and d.in_play() else []
+			return m.attack.get("defenders", [m.attack.get("t", 0)]).map(func(uid): return m.card(uid)).filter(
+				func(defender): return defender != null and defender.in_play())
 		"combat_damaged_unit", "any_combat_damaged_unit":
 			var key := "combat_unit_uid" if s == "any_combat_damaged_unit" else "nonleader_combat_uid"
 			var d := m.card(ctx.get("combat", {}).get(key, 0))
@@ -653,6 +1822,27 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 				m.events.append({"t": "target_unavailable", "text": message})
 		return []
 	var count := int(ctx.get("discard_selected_count", 0)) if t.get("count_from_discard", false) else int(t.get("count", 1))
+	if e.get("op") in ["exhaust", "ready"] and e.has("count_targets"):
+		count = _effect_count(m, e, ctx, src, [])
+	if t.get("count_on_attack", false):
+		var attacker := m.card(ctx.get("it", 0))
+		count = attacker.abilities_with("on_attack").size() + int(attacker.has_kw("restore")) + int(attacker.has_kw("saboteur")) if attacker else 0
+	if t.get("count_from_selected_aspects", false):
+		var selected := m.card(ctx.get("it", 0))
+		var icons := {}
+		for aspect in selected.aspects() if selected else []:
+			icons[aspect] = true
+		count = icons.size()
+		if count == 0:
+			return []
+	if t.get("all_available", false):
+		count = cands.size()
+	if t.has("count_from_effect_defeats"):
+		count = int(t["count_from_effect_defeats"]) * int(ctx.get("effect_defeats", 0))
+	if t.has("count_with_initiative") and m.initiative == ctl:
+		count = int(t["count_with_initiative"])
+	if e.has("count_if") and condition(m, e["count_if"], ctx):
+		count = int(e["matching_count"])
 	if t.get("random", false):
 		var pick: Array = []
 		for _i in mini(count, cands.size()):
@@ -661,6 +1851,10 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 			pick.append(c)
 		return pick
 	var mx := mini(count, cands.size())
+	if mx <= 0:
+		return []
+	if t.get("require_count", false) and mx < count:
+		return []
 	var mn := 0 if optional else mx
 	var uids: Array = []
 	for c in cands:
@@ -668,17 +1862,38 @@ static func _targets(m: Match, e: Dictionary, ctx: Dictionary):
 	var chooser := _effect_player(m, e.get("chooser", "self"), ctx)
 	if not optional and cands.size() == mx and m.players[chooser].is_ai:
 		return cands
-	_ask(m, ctx, "target", e.get("prompt", _label(ctx, e)), uids, mn, mx, e, chooser)
+	var choice_effect := e
+	if e.get("combined_power_from_source", false):
+		choice_effect = e.merged({"combined_power": src.power() if src else 0}, true)
+	_ask(m, ctx, "target", e.get("prompt", _label(ctx, e)), uids, mn, mx, choice_effect, chooser)
 	return null
 
 
 static func _capture(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var controller: int = ctx.get("ctl", 0)
 	var same_arena: bool = e.get("same_arena", true)
-	if e.get("source_captures", false):
-		ctx["_captor"] = ctx["src"]
+	var friendly_allowed: bool = e.get("allow_friendly", false)
+	var base_allowed: bool = e.get("base_captures", false)
+	var pool: Array = m.all_units() if friendly_allowed else m.players[m.opp(controller)].units
 	if not ctx.has("_captor"):
-		if ctx.has("_choice"):
+		if e.has("guard_uid"):
+			var expected := m.card(e["guard_uid"])
+			if expected == null or expected.entry_serial != int(e["guard_entry"]):
+				ctx["did"] = false
+				return DONE
+			ctx["_captor"] = expected.uid
+		elif e.get("source_captures", false):
+			ctx["_captor"] = ctx["src"]
+		elif e.get("host_is_it", false):
+			ctx["_captor"] = ctx.get("it", 0)
+		elif base_allowed:
+			ctx["_captor"] = m.players[controller].base.uid
+		elif e.get("attached_host_captures", false):
+			var upgrade := m.card(ctx.get("src", 0))
+			if not upgrade or not upgrade.attached_to:
+				return DONE
+			ctx["_captor"] = upgrade.attached_to.uid
+		elif ctx.has("_choice"):
 			var selection: Array = ctx["_choice"]
 			ctx.erase("_choice")
 			if selection.is_empty():
@@ -688,32 +1903,67 @@ static func _capture(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		else:
 			var hosts: Array = []
 			for unit in m.players[controller].units:
-				for enemy in m.players[m.opp(controller)].units:
-					if not enemy.is_leader_unit() and (not same_arena or enemy.zone == unit.zone) and not enemy.flags.get("objective_target", false) and not _enemy_effect_immune(enemy, controller, "capture"):
+				if e.get("exclude_source_host", false) and unit.uid == ctx.get("src", 0):
+					continue
+				for enemy in pool:
+					if enemy != unit and not enemy.is_leader_unit() and (not same_arena or enemy.zone == unit.zone) and not enemy.flags.get("objective_target", false) and not _enemy_effect_immune(enemy, controller, "capture") and matches(m, enemy, e.get("target_filter", {}), ctx.merged({"it": unit.uid}, true)):
 						hosts.append(unit.uid)
 						break
 			if hosts.is_empty():
 				ctx["did"] = false
 				return DONE
-			_ask(m, ctx, "target", "Choose the friendly guarding unit", hosts, 0 if e.get("optional", false) else 1, 1, e)
+			_ask(m, ctx, "target", "Choose the friendly guarding unit", hosts, 0 if e.get("optional", false) else 1, 1, {"op": "capture"})
 			return SUSPEND
 	var host := m.card(ctx["_captor"])
+	if not host or (not host.in_play() and not (base_allowed and host.is_base())):
+		ctx.erase("_captor")
+		ctx["did"] = false
+		return DONE
 	if ctx.has("_choice"):
-		var enemy := m.card(ctx["_choice"][0])
+		var chosen: Array = ctx["_choice"]
 		ctx.erase("_choice")
 		ctx.erase("_captor")
-		ctx["did"] = m.capture(host, enemy, controller, same_arena)
+		ctx["did"] = false
+		for uid in chosen:
+			var enemy := m.card(uid)
+			var enemy_cost := enemy.cost() if enemy else 0
+			var captured := m.capture(host, enemy, controller, same_arena, friendly_allowed, base_allowed)
+			if captured:
+				ctx["captive_cheaper"] = enemy_cost < host.cost()
+			if captured and enemy.zone == "captured" and e.get("rescue_at_regroup", false):
+				m.next_regroup_effects.append({"effects": [{"op": "_rescue_from_guard", "uid": uid, "guard": host.uid}],
+					"context": {"ctl": controller, "src": ctx.get("src", 0)}})
+			ctx["did"] = ctx["did"] or captured
 		return DONE
 	var targets: Array = []
-	for enemy in m.players[m.opp(controller)].units:
-		if not enemy.is_leader_unit() and (not same_arena or enemy.zone == host.zone) and not enemy.flags.get("objective_target", false) \
+	for enemy in pool:
+		if e.get("friendly_only", false) and enemy.controller != controller:
+			continue
+		if e.get("not_vehicle", false) and enemy.has_trait("vehicle"):
+			continue
+		if e.has("max_cost") and enemy.cost() > int(e["max_cost"]):
+			continue
+		if e.get("less_hp_than_guard", false) and enemy.remaining_hp() >= host.remaining_hp():
+			continue
+		if not matches(m, enemy, e.get("target_filter", {}), ctx.merged({"it": host.uid}, true)):
+			continue
+		if enemy != host and not enemy.is_leader_unit() and enemy.remaining_hp() <= int(e.get("combined_hp", 999999)) and (not same_arena or enemy.zone == host.zone) and not enemy.flags.get("objective_target", false) \
 			and not _enemy_effect_immune(enemy, controller, "capture"):
 			targets.append(enemy.uid)
 	if targets.is_empty():
 		ctx.erase("_captor")
 		ctx["did"] = false
 		return DONE
-	_ask(m, ctx, "target", "Choose the enemy unit to capture", targets, 1, 1, {"op": "defeat"})
+	if e.get("capture_all", false):
+		ctx["_choice"] = targets
+		return _capture(m, e, ctx)
+	if e.has("combined_hp"):
+		_ask(m, ctx, "target", "Choose units to capture", targets, 0, mini(int(e["max_targets"]), targets.size()),
+			{"op": "defeat", "combined_hp": e["combined_hp"]})
+	else:
+		_ask(m, ctx, "target", "Choose the unit to capture" if friendly_allowed else "Choose the enemy unit to capture",
+			targets, 0 if e.get("optional_capture", false) else 1, 1, {"op": "defeat"},
+			_effect_player(m, e.get("target_chooser", "self"), ctx))
 	return SUSPEND
 
 
@@ -727,7 +1977,7 @@ static func candidates(m: Match, t: Dictionary, ctx: Dictionary) -> Array:
 		for player in m.players:
 			if not player.base in pool:
 				pool.append(player.base)
-	if kind == "leader":
+	if kind == "leader" or t.get("include_undeployed_leader", false):
 		for player in m.players:
 			for leader in player.leaders():
 				if not leader.deployed and leader.zone == "leader":
@@ -736,6 +1986,8 @@ static func candidates(m: Match, t: Dictionary, ctx: Dictionary) -> Array:
 		for instance in m.by_uid.values():
 			if instance.zone == "upgrade":
 				pool.append(instance)
+	if kind == "token":
+		pool = _friendly_tokens(m, ctx["ctl"]).filter(func(uid): return uid != 0).map(func(uid): return m.card(uid))
 	for c in pool:
 		if matches(m, c, t, ctx):
 			out.append(c)
@@ -744,21 +1996,33 @@ static func candidates(m: Match, t: Dictionary, ctx: Dictionary) -> Array:
 
 static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bool:
 	var ctl: int = ctx.get("ctl", 0)
+	if t.has("uid") and c.uid != int(t["uid"]):
+		return false
+	if t.get("not_subject", false) and c.uid == int(ctx.get("subject", 0)):
+		return false
+	if t.get("exclude_prior_damage_targets", false) and c.uid in ctx.get("prior_damage_targets", []):
+		return false
+	if t.get("exclude_selected_group", false) and c.uid in ctx.get("selected_group", []):
+		return false
 	if t.get("attacking_unit_or_base", false) and c.uid != int(ctx.get("subject", 0)) and not c.is_base():
+		return false
+	if t.get("defender_or_base", false) and c.uid != int(m.attack.get("t", 0)) and not c.is_base():
 		return false
 	var src: CardInst = m.card(ctx.get("src", 0))
 	var side: String = t.get("side", "any")
 	if t.get("attack_arena", false) and c.arena() != ctx.get("combat", {}).get("attack_arena", ""):
 		return false
+	if t.get("ground_or_base", false) and not c.is_base():
+		var ground_arena := c.printed_arena() if t.get("printed_arena_in_one_lane", false) and m.rules.single_lane else c.zone
+		if ground_arena != "ground":
+			return false
 	if side == "enemy" and c.controller == ctl:
 		return false
 	if side == "friendly" and c.controller != ctl:
 		return false
-	if c.zone == "base" or (c.is_commander() and t.get("kind") == "base"):
-		return c.remaining_hp() <= int(t.get("max_hp", 999999)) and (not t.has("trait") or c.has_trait(t["trait"]))
-	if c.flags.get("story_duelist", false):
+	if t.get("defending_player_only", false) and c.controller != _effect_player(m, "defending_player", ctx):
 		return false
-	if c.flags.get("untargetable", false) and side != "friendly" and not ctx.get("static_filter", false):
+	if t.get("owned_by_self", false) and c.owner != ctl:
 		return false
 	if t.get("other", false) and src and (c == src or (src.is_pilot_upgrade() and c == src.attached_to)):
 		return false
@@ -766,21 +2030,78 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 		return false
 	if t.has("exclude_remembered") and c.uid == int(ctx.get(t["exclude_remembered"], 0)):
 		return false
+	if c.zone == "base" or (c.is_commander() and t.get("kind") == "base"):
+		return c.remaining_hp() <= int(t.get("max_hp", 999999)) and (not t.has("trait") or c.has_trait(t["trait"]))
+	if t.get("controlled_by_selected_player", false) and c.controller != int(ctx.get("selected_player", -1)):
+		return false
+	if t.get("not_attached_to_source", false) and c.attached_to and c.attached_to.uid == ctx.get("src", 0):
+		return false
+	if c.flags.get("story_duelist", false):
+		return false
+	if c.flags.get("untargetable", false) and side != "friendly" and not ctx.get("static_filter", false):
+		return false
 	if t.get("attached_to_defender", false) and (c.attached_to == null or c.attached_to.uid != m.attack.get("t", 0)):
+		return false
+	if t.get("attached_to_subject", false) and (c.attached_to == null or c.attached_to.uid != ctx.get("subject", 0)):
+		return false
+	if t.get("other_non_vehicle_host", false) and (not c.attached_to or c.attached_to == src or c.attached_to.has_trait("vehicle")):
+		return false
+	if t.get("affordable_printed_cost", false) and m.payment_cost(ctl, c.cost()) > m.players[ctl].available():
+		return false
+	if t.get("host_kind", "") == "base" and (c.attached_to == null or not c.attached_to.is_base()):
+		return false
+	if t.get("host_kind", "") == "unit" and (c.attached_to == null or not c.attached_to.in_play()):
+		return false
+	if t.get("host_side", "") == "friendly" and (c.attached_to == null or c.attached_to.controller != ctl):
+		return false
+	if t.has("attached_arena") and (c.attached_to == null or c.attached_to.zone != t["attached_arena"]):
+		return false
+	if t.get("attacked_this_phase", false) and not m.attacked_with.any(func(attackers): return c.uid in attackers):
 		return false
 	if t.has("arena"):
 		var physical_arena := "ground" if not m.linked_duel_cards.is_empty() and c.in_play() else c.zone
+		if m.rules.single_lane and t.get("printed_arena_in_one_lane", false):
+			physical_arena = c.printed_arena()
 		if physical_arena != t["arena"]:
 			return false
-	if t.get("arena_of_it", false):
+	if t.get("arena_of_it", false) and not (t.get("any_base_arena", false) and c.is_base()):
 		var previous := m.card(ctx.get("it", 0))
 		if not previous or c.arena() != ctx.get("it_arena", previous.arena()):
 			return false
+	if t.get("power_at_most_it", false) or t.get("power_below_it", false):
+		var comparison := m.card(ctx.get("it", 0))
+		if not comparison or c.power() + int(t.get("power_below_it", false)) > comparison.power():
+			return false
+	if t.get("cost_below_it", false):
+		var comparison := m.card(ctx.get("it", 0))
+		if not comparison or c.cost() >= comparison.cost():
+			return false
+	if t.get("cost_at_most_it", false):
+		var comparison := m.card(ctx.get("it", 0))
+		if not comparison or c.cost() > comparison.cost():
+			return false
+	if t.get("cost_matches_revealed", false):
+		var comparison := m.card(ctx.get("revealed", 0))
+		if not comparison or c.cost() != comparison.cost():
+			return false
+	if t.get("cost_at_most_paid", false) and c.cost() > int(ctx.get("resources_paid", 0)):
+		return false
+	if t.get("cost_at_most_discarded", false):
+		var comparison := m.card(ctx.get("discarded_uid", 0))
+		if not comparison or c.cost() > comparison.cost():
+			return false
+	if t.get("without_pilot", false) and c.upgrades.any(func(upgrade): return upgrade.is_pilot_upgrade()):
+		return false
+	if t.get("requires_enemy_in_arena", false) and not m.players[m.opp(ctl)].units.any(func(unit): return unit.zone == c.zone):
+		return false
 	if t.get("same_arena", false) and src and c.arena() != src.arena():
 		return false
 	if t.get("different_arena", false) and src and c.arena() == src.arena():
 		if not (m.lando_space_campaign and src.id == "JTL_003" and c.zone == "space"):
 			return false
+	if t.get("sole_friendly_in_arena", false) and m.players[ctl].units_in(c.arena()).any(
+		func(unit): return unit != c and (not t.get("nonleader", false) or not unit.is_leader_unit())):
+		return false
 	if t.get("nonleader", false) and c.is_leader() and c.zone == "upgrade":
 		return false
 	if t.get("nonleader", false) and c.is_leader_unit():
@@ -794,6 +2115,8 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 	if t.get("damaged_this_phase", false) and c.flags.get("last_damaged_phase", -1) != m.phase_serial:
 		return false
 	if t.get("damaged_a_base", false) and c.flags.get("last_base_damage_phase", -1) != m.phase_serial:
+		return false
+	if t.get("damaged_enemy_base", false) and c.flags.get("last_enemy_base_damage_phase", -1) != m.phase_serial:
 		return false
 	if t.get("attacked_your_base", false):
 		var base_attack_phases: Dictionary = c.flags.get("base_attack_phases", {})
@@ -813,8 +2136,41 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 	if t.has("max_power") and c.power() > int(t["max_power"]):
 		return false
 	if t.has("max_cost") and c.cost() > int(t["max_cost"]):
+		if not c.exhausted or c.cost() > int(t.get("max_if_exhausted", t["max_cost"])):
+			return false
+	if t.get("max_cost_from_subject", false) or t.get("same_cost_as_subject", false):
+		var subject := m.card(ctx.get("subject", 0))
+		if not subject or c.cost() > subject.cost() or (t.get("same_cost_as_subject", false) and c.cost() != subject.cost()):
+			return false
+	if t.get("stats_equal_ready_resources", false):
+		var ready: int = m.players[ctl].ready_resources()
+		if c.power() != ready or c.remaining_hp() != ready:
+			return false
+	if t.has("highest_power_from") and candidates(m, t["highest_power_from"], ctx).any(func(unit): return unit.power() > c.power()):
+		return false
+	if t.has("lowest_hp_from") and candidates(m, t["lowest_hp_from"], ctx).any(func(unit): return unit.remaining_hp() < c.remaining_hp()):
+		return false
+	if t.has("trait_or_upgrade_trait"):
+		var trait_name: String = t["trait_or_upgrade_trait"]
+		if not c.has_trait(trait_name) and not c.upgrades.any(func(upgrade): return upgrade.has_trait(trait_name)):
+			return false
+	if t.get("cost_at_most_revealed", false):
+		var revealed := m.card(ctx.get("revealed", 0))
+		if not revealed or c.cost() > revealed.cost():
+			return false
+	if t.get("cost_below_trigger_amount", false) and c.cost() >= int(ctx.get("trigger_amount", 0)):
+		return false
+	if t.get("exclude_subject", false) and c.uid == int(ctx.get("subject", 0)):
 		return false
 	if t.has("min_cost") and c.cost() < int(t["min_cost"]):
+		return false
+	if t.has("cost_at_most_friendly_icons"):
+		var icons := 0
+		for unit in m.players[ctl].units:
+			icons += unit.aspects().count(t["cost_at_most_friendly_icons"])
+		if c.cost() > icons:
+			return false
+	if t.get("cost_above_discarded", false) and c.cost() <= int(ctx.get("discarded_cost", 999999)):
 		return false
 	if t.has("name") and c.name().to_lower() != t["name"]:
 		return false
@@ -831,7 +2187,21 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 		return false
 	if t.get("pilot_or_piloted", false) and not c.has_trait("pilot") and not c.upgrades.any(func(upgrade): return upgrade.has_trait("pilot")):
 		return false
+	if t.get("pilot_upgrade", false) and not c.is_pilot_upgrade():
+		return false
 	if t.has("keyword") and not c.has_kw(t["keyword"]):
+		return false
+	if t.get("has_shield_token", false) and c.shield_count() == 0:
+		return false
+	if t.get("has_token_upgrade", false) and not c.upgrades.any(func(upgrade): return upgrade.is_token):
+		return false
+	if t.get("has_defeat_ability", false) and c.abilities_with("when_defeated").is_empty():
+		return false
+	if t.get("has_keyword", false) and c.keyword_list().is_empty():
+		return false
+	if t.get("no_abilities", false) and (not c.abilities().is_empty() or not c.keyword_list().is_empty()):
+		return false
+	if t.has("min_keyword_count") and c.keyword_list().size() < int(t["min_keyword_count"]):
 		return false
 	if t.has("traits_any"):
 		var any_ok := false
@@ -840,9 +2210,15 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 				any_ok = true
 		if not any_ok:
 			return false
-	if t.get("token", false) and not c.is_token:
+	if t.get("shares_revealed_trait", false) and not ctx.get("revealed_cards", []).any(func(uid):
+		var revealed := m.card(uid)
+		return revealed != null and revealed.traits().any(c.has_trait)):
+		return false
+	if t.has("token") and c.is_token != t["token"]:
 		return false
 	if t.get("upgraded", false) and c.upgrades.is_empty():
+		return false
+	if t.get("not_upgraded", false) and not c.upgrades.is_empty():
 		return false
 	if t.get("different", false) and ctx.has("it") and c.uid == int(ctx["it"]):
 		return false
@@ -852,11 +2228,15 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 		return false
 	if t.get("less_power_than_source", false) and (src == null or c.power() >= src.power()):
 		return false
+	if t.get("less_power_than_friendly", false) and not m.players[ctl].units.any(func(unit): return unit.power() > c.power()):
+		return false
 	if t.get("hp_less_than_source_power", false) and (src == null or c.remaining_hp() >= src.power()):
 		return false
 	if t.has("token_name") and (not c.is_token or c.name().to_lower() != t["token_name"]):
 		return false
 	if t.get("attached_to_source", false) and (src == null or c.attached_to != src):
+		return false
+	if t.get("attached_to_sources_host", false) and (src == null or src.attached_to == null or c.attached_to != src.attached_to):
 		return false
 	if t.has("without_token"):
 		for up in c.upgrades:
@@ -867,8 +2247,26 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 		return false
 	if t.has("not_trait") and c.has_trait(t["not_trait"]):
 		return false
+	if t.has("trait_or_name"):
+		var alternative: Dictionary = t["trait_or_name"]
+		if c.name().to_lower() != alternative["name"] and (c.zone == "leader" or not c.has_trait(alternative["trait"])):
+			return false
 	if t.has("aspect") and not (t["aspect"] in c.aspects()):
 		return false
+	if t.get("named_aspect", false) and ctx.get("named_aspect", "") not in c.aspects():
+		return false
+	if t.get("no_shared_aspect_disclosed", false) and c.aspects().any(func(aspect): return aspect in ctx.get("disclosed_card_aspects", [])):
+		return false
+	if t.get("matches_discarded_name", false):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		if not discarded or discarded.name() != c.name():
+			return false
+	if t.get("power_at_most_enemy_upgrades", false):
+		var upgrade_count := 0
+		for enemy in m.players[m.opp(ctl)].units:
+			upgrade_count += enemy.upgrades.size()
+		if c.power() > upgrade_count:
+			return false
 	if t.get("played_this_phase", false) and not m.played_this_phase[ctl].has(c):
 		return false
 	if t.has("attacked_keyword_discount"):
@@ -878,6 +2276,8 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 		return false
 	if t.get("idle_this_phase", false) and (c.entered_phase == m.phase_serial or m.attacked_with.any(func(attackers): return c.uid in attackers)):
 		return false
+	if t.get("entered_this_phase", false) and c.entered_phase != m.phase_serial:
+		return false
 	if t.has("unique") and c.unique() != t["unique"]:
 		return false
 	return true
@@ -885,6 +2285,41 @@ static func matches(m: Match, c: CardInst, t: Dictionary, ctx: Dictionary) -> bo
 
 static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	var ctl: int = ctx.get("ctl", 0)
+	if cond.has("min_trigger_amount"):
+		return int(ctx.get("trigger_amount", 0)) >= int(cond["min_trigger_amount"])
+	if cond.get("defeated_by_combat", false):
+		return ctx.get("defeated_by_combat", false)
+	if cond.get("was_on_friendly_night_unit", false):
+		return ctx.get("was_on_friendly_night_unit", false)
+	if cond.get("source_ready", false):
+		var source := m.card(ctx.get("src", 0))
+		return source != null and not source.exhausted
+	if cond.get("discarded_matches_named_card", false):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		return discarded != null and discarded.name().to_lower() == ctx.get("named_card", "")
+	if cond.has("exhausted_units_min"):
+		return m.players[ctl].units.filter(func(unit): return unit.exhausted).size() >= int(cond["exhausted_units_min"])
+	if cond.has("units_min"):
+		return m.players[ctl].units.size() >= int(cond["units_min"])
+	if cond.get("enemy_credit", false):
+		return m.players[m.opp(ctl)].credits > 0
+	if cond.get("played_from_hand", false):
+		return ctx.get("played_from_hand", false)
+	if cond.get("played_without_resources", false):
+		return ctx.get("resources_paid", -1) == 0
+	if cond.get("selected_unit_friendly", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and selected.controller == ctl
+	if cond.has("distinct_discard_costs_min"):
+		var distinct := {}
+		for card in m.players[ctl].discard:
+			distinct[card.cost()] = true
+		return distinct.size() >= int(cond["distinct_discard_costs_min"])
+	if cond.has("source_min_hp"):
+		var source := m.card(ctx.get("src", 0))
+		return source != null and source.remaining_hp() >= int(cond["source_min_hp"])
+	if cond.has("source_last_power_min"):
+		return int(ctx.get("lki_power", 0)) >= int(cond["source_last_power_min"])
 	if cond.has("selected_keyword"):
 		var selected := m.card(ctx.get("it", 0))
 		return selected != null and selected.has_kw(cond["selected_keyword"])
@@ -924,6 +2359,9 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("defender_state"):
 		var defender := m.card(m.attack.get("t", 0))
 		return defender != null and defender.in_play() and (defender.exhausted if cond["defender_state"] == "exhausted" else defender.has_kw("bounty"))
+	if cond.has("defender_excludes_traits"):
+		var defender := m.card(m.attack.get("t", 0))
+		return defender != null and defender.in_play() and not cond["defender_excludes_traits"].any(defender.has_trait)
 	if cond.has("played_kind"):
 		return m.players[ctl].played_for_cost.any(func(record): return record["phase"] == m.phase_serial and record["kind"] == cond["played_kind"])
 	if cond.has("round_is"):
@@ -934,7 +2372,10 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("compare_units"):
 		var ours: int = m.players[ctl].units.size()
 		var theirs: int = m.players[m.opp(ctl)].units.size()
-		return ours > theirs if cond["compare_units"] == "more" else ours < theirs
+		match cond["compare_units"]:
+			"more": return ours > theirs
+			"equal": return ours == theirs
+			_: return ours < theirs
 	if cond.get("all_resources_exhausted", false):
 		return m.players[ctl].ready_resources() == 0
 	if cond.has("hand_min"):
@@ -950,9 +2391,19 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 		return seen.size() >= int(cond["other_unit_aspects_min"])
 	if cond.has("any_base_damage_min"):
 		return m.players.any(func(player): return player.base.damage >= int(cond["any_base_damage_min"]))
+	if cond.has("own_base_damage_min"):
+		return m.players[ctl].base.damage >= int(cond["own_base_damage_min"])
+	if cond.get("own_base_more_damaged", false):
+		return m.players[ctl].base.damage > m.players[m.opp(ctl)].base.damage
+	if cond.has("selected_min_damage"):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and selected.damage >= int(cond["selected_min_damage"])
 	if cond.get("piloted", false):
 		var host := m.card(ctx.get("src", 0))
 		return host != null and host.upgrades.any(func(upgrade): return upgrade.has_trait("pilot"))
+	if cond.get("upgraded", false):
+		var source := m.card(ctx.get("src", 0))
+		return source != null and not source.upgrades.is_empty()
 	if cond.has("source_min_power"):
 		var source := m.card(ctx.get("src", 0))
 		return source != null and source.power() >= int(cond["source_min_power"])
@@ -964,6 +2415,18 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 		return source != null and source.exhausted
 	if cond.has("base_trait"):
 		return m.players[ctl].base.has_trait(cond["base_trait"])
+	if cond.has("leader_or_base_aspect"):
+		var player: PlayerState = m.players[ctl]
+		return cond["leader_or_base_aspect"] in player.leader.aspects() or cond["leader_or_base_aspect"] in player.base.aspects()
+	if cond.get("hand_card_revealed", false):
+		return ctx.has("revealed")
+	if cond.get("defeated_tokens", false):
+		return int(ctx.get("effect_defeats", 0)) + int(ctx.get("defeated_credits", 0)) > 0
+	if cond.get("effect_damaged", false):
+		return int(ctx.get("damage_dealt", 0)) > 0
+	if cond.get("matched_chosen_cost", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and selected.cost() == int(ctx.get("chosen_cost", -1))
 	if cond.has("attached_name"):
 		var upgrade := m.card(ctx.get("src", 0))
 		return upgrade != null and upgrade.attached_to != null and upgrade.attached_to.name().to_lower() == cond["attached_name"]
@@ -972,6 +2435,48 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("fewer_units_in"):
 		var arena: String = cond["fewer_units_in"]
 		return m.players[ctl].units_in(arena).size() < m.players[m.opp(ctl)].units_in(arena).size()
+	if cond.has("more_units_in"):
+		var arena: String = cond["more_units_in"]
+		return m.players[ctl].units_in(arena).size() > m.players[m.opp(ctl)].units_in(arena).size()
+	if cond.get("other_friendly_unit_entered", false):
+		var source := m.card(ctx.get("src", 0))
+		return m.units_entered_this_phase[ctl].any(func(entry):
+			return not source or entry != [source.uid, source.entry_serial])
+	if cond.get("discarded_from_hand_or_deck", false):
+		return m.discarded_from_hand_or_deck_this_phase[ctl]
+	if cond.get("created_token_this_phase", false):
+		return m.token_created_this_phase[ctl]
+	if cond.get("no_other_units_attacked", false):
+		var attacker: int = m.attack.get("a", ctx.get("src", 0))
+		return not m.attacked_with.any(func(attackers): return attackers.any(func(uid): return uid != attacker))
+	if cond.get("exactly_one_friendly_unit", false):
+		return m.players[ctl].units.size() == 1
+	if cond.get("revealed_shares_friendly_trait", false):
+		var revealed := m.card(ctx.get("revealed", 0))
+		return revealed != null and m.players[ctl].units.any(func(unit): return revealed.traits().any(unit.has_trait))
+	if cond.get("selected_shares_other_friendly_trait", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and m.players[ctl].units.any(func(unit):
+			return unit != selected and selected.traits().any(unit.has_trait))
+	if cond.get("friendly_unit_shares_leader_trait", false):
+		var ps: PlayerState = m.players[ctl]
+		var leaders := ps.leaders()
+		for unit in ps.units:
+			if unit.is_leader_unit() and unit not in leaders:
+				leaders.append(unit)
+		return ps.units.any(func(unit):
+			return not unit.is_leader_unit() and leaders.any(func(leader): return unit.traits().any(leader.has_trait)))
+	if cond.get("discarded_matches_aspect", false):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		return discarded != null and ctx.get("named_aspect", "") in discarded.aspects()
+	if cond.has("unique_trait_card"):
+		return m.trigger_sources().any(func(card):
+			return card.controller == ctl and card.unique() and card.has_trait(cond["unique_trait_card"]))
+	if cond.has("enemy_base_traits"):
+		var enemy_base: CardInst = m.players[m.opp(ctl)].base
+		return cond["enemy_base_traits"].any(func(trait_name): return enemy_base.has_trait(trait_name))
+	if cond.has("enemy_cards_played_min"):
+		return m.played_this_phase[m.opp(ctl)].size() >= int(cond["enemy_cards_played_min"])
 	if cond.has("controls_name"):
 		var title := str(cond["controls_name"]).to_lower()
 		return m.trigger_sources().any(func(card): return card.controller == ctl and card.name().to_lower().replace("�", "é") == title)
@@ -986,12 +2491,126 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("discarded_trait"):
 		var discarded := m.card(ctx.get("discarded_uid", 0))
 		return discarded != null and discarded.has_trait(cond["discarded_trait"])
+	if cond.has("discarded_aspect"):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		return discarded != null and cond["discarded_aspect"] in discarded.aspects()
+	if cond.has("discarded_lacks_aspect"):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		return discarded != null and cond["discarded_lacks_aspect"] not in discarded.aspects()
+	if cond.get("discarded_shares_base_aspect", false):
+		var discarded := m.card(ctx.get("discarded_uid", 0))
+		return discarded != null and discarded.aspects().any(func(aspect): return aspect in m.players[ctl].base.aspects())
+	if cond.has("discard_min"):
+		return m.players[ctl].discard.size() >= int(cond["discard_min"])
+	if cond.has("imperial_discard_keyword"):
+		return m.players[ctl].discard.any(func(card):
+			return card.card_type() == "unit" and card.has_trait("imperial") and card.has_kw(cond["imperial_discard_keyword"]))
+	if cond.get("attacker_damaged_base", false):
+		return ctx.get("combat", {}).get("attacker_damaged_base", false)
+	if cond.get("attack_combat_base_damage", false):
+		return int(ctx.get("combat", {}).get("base_combat_damage", 0)) > 0
+	if cond.has("friendly_command_icons_min"):
+		var icons := 0
+		for card in m.trigger_sources():
+			if card.controller == ctl and (card.in_play() or card.zone == "upgrade"):
+				icons += card.aspects().count("command")
+		return icons >= int(cond["friendly_command_icons_min"])
+	if cond.get("friendly_upgrade_defeated", false):
+		return m.friendly_upgrade_defeated_phase[ctl] == m.phase_serial
+	if cond.get("gave_token_upgrade", false):
+		return m.gave_token_upgrade_phase[ctl] == m.phase_serial
+	if cond.get("enemy_has_resources", false):
+		return not m.players[m.opp(ctl)].resources.is_empty()
+	if cond.get("captive_cheaper", false):
+		return ctx.get("captive_cheaper", false)
+	if cond.get("initiative_unclaimed", false):
+		return not m.tokens_claimed.has("initiative")
+	if cond.has("friendly_entries_min"):
+		return m.units_entered_this_phase[ctl].size() >= int(cond["friendly_entries_min"])
+	if cond.has("source_min_upgrades_trait"):
+		var source := m.card(ctx.get("src", 0))
+		return source != null and source.upgrades.filter(
+			func(upgrade): return upgrade.has_trait(cond["source_min_upgrades_trait"][0])).size() >= int(cond["source_min_upgrades_trait"][1])
+	if cond.has("context_true"):
+		return cond["context_true"].all(func(key): return ctx.get(key, false))
+	if cond.get("opponent_has_hand", false):
+		return not m.players[m.opp(ctl)].hand.is_empty()
+	if cond.get("enemy_last_action_attack", false):
+		var enemy_actions: int = m.actions_taken_this_phase[m.opp(ctl)]
+		return enemy_actions > 0 and int(m.base_attacked_on_enemy_action[ctl]) == enemy_actions
+	if cond.has("disclosed_aspect"):
+		return cond["disclosed_aspect"] in ctx.get("disclosed_card_aspects", [])
+	if cond.has("friendly_defeated_aspect"):
+		return m.defeated_cards_this_phase[ctl].any(func(unit): return cond["friendly_defeated_aspect"] in unit.aspects())
+	if cond.has("played_aspect"):
+		return int(m.played_aspect_counts[ctl].get(cond["played_aspect"], 0)) > 0
+	if cond.get("selected_enemy_unit", false) or cond.get("selected_in_play", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and (selected.controller != ctl if cond.get("selected_enemy_unit", false) else selected.in_play())
+	if cond.get("source_in_play", false):
+		var source := m.card(ctx.get("src", 0))
+		return source != null and source.in_play()
+	if cond.has("host_max_nonleader_cost"):
+		var source := m.card(ctx.get("src", 0))
+		var host := source.attached_to if source else null
+		return host != null and host.in_play() and not host.is_leader_unit() and host.cost() <= int(cond["host_max_nonleader_cost"])
+	if cond.has("remembered_trait"):
+		var remembered := m.card(ctx.get(cond["remembered_trait"][0], 0))
+		return remembered != null and remembered.has_trait(cond["remembered_trait"][1])
+	if cond.get("selected_zero_nonleader", false):
+		var unit := m.card(ctx.get("it", 0))
+		return unit != null and unit.power() == 0 and not unit.is_leader_unit()
+	if cond.get("base_healed", false):
+		return m.players.any(func(player): return player.base.flags.get("last_healed_phase", -1) == m.phase_serial)
+	if cond.has("friendly_keywords_min"):
+		var keywords := {}
+		for unit in m.players[ctl].units:
+			for keyword in unit.keyword_list():
+				keywords[keyword["k"]] = true
+		return keywords.size() >= int(cond["friendly_keywords_min"])
+	if cond.get("selected_keywords_exceed_experience", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and selected.keyword_list().size() > selected.upgrades.filter(
+			func(upgrade): return upgrade.is_token and upgrade.name() == "Experience").size()
+	if cond.get("selected_player_more_hand", false):
+		return m.players[ctx.get("selected_player", ctl)].hand.size() > m.players[ctl].hand.size()
+	if cond.get("selected_player_more_units", false):
+		var unit := m.card(ctx.get("it", 0))
+		return unit != null and m.players[unit.controller].units.size() > m.players[ctl].units.size()
+	if cond.get("friendly_attacker_defeated", false):
+		return m.friendly_attacker_defeat_phase[ctl] == m.phase_serial
+	if cond.get("friendly_leader_left", false):
+		return m.friendly_leader_departure_phase[ctl] == m.phase_serial
+	if cond.get("opponent_paid_less", false):
+		var played := m.card(ctx.get("subject", 0))
+		return played != null and int(ctx.get("resources_paid", played.cost())) < played.cost()
+	if cond.has("enemy_defeated_min"):
+		return m.defeated_this_phase[m.opp(ctl)] >= int(cond["enemy_defeated_min"])
+	if cond.get("indirect_damage_this_phase", false):
+		return m.indirect_damage_phase[ctl] == m.phase_serial
+	if cond.get("defeated_enemy_this_phase", false):
+		return m.defeated_enemy_phase[ctl] == m.phase_serial
+	if cond.get("source_discarded_this_phase", false):
+		var source := m.card(ctx.get("src", 0))
+		return source and source.flags.get("discarded_phase", -1) == m.phase_serial
+	if cond.has("discard_has_aspect"):
+		return m.players[ctl].discard.any(func(card): return cond["discard_has_aspect"] in card.aspects())
+	if cond.has("selected_aspect"):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and cond["selected_aspect"] in selected.aspects()
+	if cond.get("defeated_unit_had_upgrades", false):
+		return int(ctx.get("defeated_upgrade_count", 0)) > 0
+	if cond.get("defender_no_ready_resources", false):
+		return m.players[_effect_player(m, "defending_player", ctx)].ready_resources() == 0
 	if cond.has("selected_max_cost"):
 		var selected := m.card(ctx.get("it", 0))
 		return selected != null and selected.cost() <= int(cond["selected_max_cost"])
 	if cond.get("selected_leader", false):
 		var selected := m.card(ctx.get("it", 0))
 		return selected != null and selected.is_leader()
+	if cond.get("selected_unique", false):
+		var selected := m.card(ctx.get("it", 0))
+		return selected != null and selected.unique()
 	if cond.get("selected_defeated", false):
 		var selected := m.card(ctx.get("it", 0))
 		return selected != null and m.defeated_cards_this_phase.any(func(cards): return selected in cards)
@@ -1001,6 +2620,11 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.get("source_nonunique", false):
 		var src := m.card(ctx.get("src", 0))
 		return src != null and not src.unique()
+	if cond.has("friendly_unit_any_aspect"):
+		return m.players[ctl].units.any(func(unit):
+			return unit.aspects().any(func(aspect): return aspect in cond["friendly_unit_any_aspect"]))
+	if cond.has("friendly_unit_distinct_aspects_min"):
+		return _effect_count(m, {"count_from": "friendly_unit_aspects"}, ctx, null, []) >= int(cond["friendly_unit_distinct_aspects_min"])
 	if cond.has("control"):
 		return candidates(m, cond["control"], ctx).size() >= int(cond.get("min", 1))
 	if cond.get("enemy_defeated_this_phase", false):
@@ -1024,9 +2648,13 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("sole_arena_control"):
 		var arena: String = cond["sole_arena_control"]
 		return not m.players[ctl].units_in(arena).is_empty() and m.players[m.opp(ctl)].units_in(arena).is_empty()
+	if cond.has("enemy_arena_empty"):
+		return m.players[m.opp(ctl)].units_in(cond["enemy_arena_empty"]).is_empty()
 	if cond.has("attacked_trait"):
 		var tr: String = cond["attacked_trait"]
 		for uid in m.attacked_with[ctl]:
+			if cond.get("attack_other_than_source", false) and uid == ctx.get("src", 0):
+				continue
 			var a := m.card(uid)
 			if a and (tr == "" or a.has_trait(tr)) and (not cond.get("attacked_non_token", false) or not a.is_token) \
 					and (not cond.get("attacked_token", false) or a.is_token):
@@ -1035,6 +2663,8 @@ static func condition(m: Match, cond: Dictionary, ctx: Dictionary) -> bool:
 	if cond.has("played_trait"):
 		var tr2: String = cond["played_trait"]
 		for c in m.played_this_phase[ctl]:
+			if cond.get("played_other_than_source", false) and c.uid == ctx.get("src", 0):
+				continue
 			if tr2 == "" or c.has_trait(tr2) or tr2 in c.aspects() or (tr2 == "non-unit force" and c.card_type() != "unit" and c.has_trait("force")):
 				return true
 		return false
@@ -1133,16 +2763,18 @@ static func covers_aspects(m: Match, cards: Array, aspects: Array) -> bool:
 
 
 static func _disclose(m: Match, e: Dictionary, ctx: Dictionary) -> int:
-	var ctl: int = ctx["ctl"]
+	var ctl := _effect_player(m, e.get("who", "self"), ctx)
 	if ctx.has("_choice"):
 		var selected: Array = ctx["_choice"]
 		ctx.erase("_choice")
 		ctx["did"] = not selected.is_empty()
+		ctx["disclosed_card_aspects"] = []
 		if selected.is_empty():
 			return DONE
 		var names := PackedStringArray()
 		for uid in selected:
 			names.append(m.card(uid).title())
+			ctx["disclosed_card_aspects"].append_array(m.card(uid).aspects())
 		m._log("%s disclosed %s." % [m.players[ctl].display_name, ", ".join(names)])
 		m.player_trigger(ctl, "hand_revealed_or_discarded", {"count": selected.size()})
 		if not m.players[m.opp(ctl)].is_ai:
@@ -1153,13 +2785,14 @@ static func _disclose(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	for card in m.players[ctl].hand:
 		if (e.has("kind") and card.card_type() == e["kind"]) or card.aspects().any(func(aspect): return aspect in aspects):
 			options.append(card.uid)
-	if options.is_empty() or not covers_aspects(m, options, aspects):
+	if options.is_empty() or (not e.get("any_aspect", false) and not covers_aspects(m, options, aspects)):
 		ctx["did"] = false
 		return DONE
 	var prompt := "Reveal %s among cards in your hand" % ", ".join(aspects.map(func(aspect): return aspect.capitalize()))
 	if e.has("kind"):
 		prompt = "Reveal an %s from your hand" % e["kind"]
-	_ask(m, ctx, "disclose", prompt, options, 0 if e.get("optional", false) else 1, mini(options.size(), maxi(1, aspects.size())), e)
+	_ask(m, ctx, "disclose", prompt, options, 0 if e.get("optional", false) else 1,
+		mini(options.size(), int(e.get("max_cards", maxi(1, aspects.size())))), e, ctl)
 	return SUSPEND
 
 
@@ -1181,12 +2814,21 @@ static func _indirect_damage(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				var defender := m.card(m.attack.get("t", 0))
 				if defender:
 					recipient = defender.controller
+			"selected_controller":
+				recipient = _effect_player(m, "selected_controller", ctx)
+				if recipient < 0:
+					return DONE
 		var amount := int(e.get("n", 0))
+		if e.has("capital_ship_amount") and m.players[ctl].units.any(func(unit): return unit.has_trait("capital ship")):
+			amount = int(e["capital_ship_amount"])
 		if e.get("underworld_bonus", false) and src and src.has_trait("underworld"):
 			amount += 1
 		match e.get("amount", ""):
 			"source_power":
 				amount = src.power(m.attack.get("a", 0) == src.uid) if src else 0
+			"selected_power":
+				var selected := m.card(ctx.get("it", 0))
+				amount = selected.power(m.attack.get("a", 0) == selected.uid) if selected else 0
 			"friendly_vehicles":
 				amount = m.players[ctl].units.filter(func(unit): return unit.has_trait("vehicle")).size()
 		var chooser := recipient
@@ -1228,15 +2870,13 @@ static func _indirect_damage(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		assigned[ps.base.uid] = int(assigned.get(ps.base.uid, 0)) + int(state["remaining"])
 	ctx["indirect_base_hit"] = false
 	ctx["indirect_units"] = []
+	var packets: Array = []
 	for uid in assigned:
 		var target := m.card(uid)
-		if m.deal_damage(target, assigned[uid], src, true) > 0:
-			if target.is_base():
-				ctx["indirect_base_hit"] = true
-			else:
-				ctx["indirect_units"].append(target)
+		packets.append(damage_packet(target, assigned[uid], src, true))
 	ctx["did"] = not assigned.is_empty()
 	ctx.erase("_indirect")
+	queue_damage(m, packets, {"indirect": true}, [], ctx)
 	return DONE
 
 
@@ -1262,6 +2902,7 @@ static func _discard(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		return DONE
 	if ctx.has("_choice"):
 		var selected: Array = ctx["_choice"]
+		ctx["hand_discard_count"] = selected.size()
 		for uid in selected:
 			var c := m.card(uid)
 			ctx["discarded_cost"] = c.cost()
@@ -1279,6 +2920,10 @@ static func _discard(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var uids: Array = []
 	var kind: String = e.get("kind", "card")
 	for c in ps.hand:
+		if e.get("named_card_only", false) and c.name().to_lower() != ctx.get("named_card", ""):
+			continue
+		if e.has("name") and c.name().to_lower() != e["name"]:
+			continue
 		if e.get("exclude_source", false) and c.uid == ctx.get("src", 0):
 			continue
 		if e.has("aspect") and not e["aspect"] in c.aspects():
@@ -1289,23 +2934,34 @@ static func _discard(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			continue
 		if e.has("trait") and not c.has_trait(e["trait"]):
 			continue
+		if e.get("shares_aspect_with_selected", false):
+			var selected := m.card(ctx.get("it", 0))
+			if selected == null or not c.aspects().any(func(aspect): return aspect in selected.aspects()):
+				continue
 		if c.cost() >= int(e.get("min_cost", 0)) and (not e.get("unit_only", false) or c.card_type() == "unit"):
 			uids.append(c.uid)
 	var look: bool = e.get("look_at_hand", false)
-	if uids.is_empty() and not look:
+	if e.get("reveal_hand", false):
+		m.player_trigger(who, "hand_revealed_or_discarded")
+	if (uids.is_empty() and not look) or (e.get("require_full_count", false) and uids.size() < int(e.get("n", 1))):
 		ctx["did"] = false
 		return DONE
 	var n := mini(int(e.get("n", 1)), uids.size())
+	if e.get("any_number", false):
+		n = uids.size()
 	if e.has("keep"):
 		n = maxi(0, uids.size() - int(e["keep"]))
 		if n == 0:
 			ctx["did"] = false
 			return DONE
-	var chooser := ctl if e.get("chooser") == "self" else who
+		if int(e["keep"]) == 0:
+			ctx["_choice"] = uids
+			return _discard(m, e, ctx)
+	var chooser := _effect_player(m, e["chooser"], ctx) if e.has("chooser") else who
 	var prompt := "Discard %d card(s)" % n
 	if look:
 		prompt = "Choose a card to discard from the opponent’s hand" if n > 0 else "Look at the opponent’s hand"
-	_ask(m, ctx, "hand", prompt, uids, 0 if e.get("chooser") == "self" and e.get("optional", false) else n, n, e, chooser)
+	_ask(m, ctx, "hand", prompt,  uids, 0 if e.get("allow_decline", false) or e.get("any_number", false) or (e.get("chooser") == "self" and e.get("optional", false)) else n, n, e, chooser)
 	if look:
 		m.pending["reveal"] = ps.hand.map(func(card): return card.uid)
 	return SUSPEND
@@ -1319,6 +2975,7 @@ static func _effect_player(m: Match, who: String, ctx: Dictionary) -> int:
 			var defender := m.card(m.attack.get("t", 0))
 			return defender.controller if defender else m.opp(ctl)
 		"selected_player": return int(ctx.get("selected_player", -1))
+		"subject_player": return int(ctx.get("subject_player", -1))
 		"selected_controller":
 			var selected := m.card(ctx.get("it", 0))
 			return selected.controller if selected else -1
@@ -1328,13 +2985,246 @@ static func _effect_player(m: Match, who: String, ctx: Dictionary) -> int:
 	return ctl
 
 
+static func _choose_captive(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	if ctx.has("_choice"):
+		var picked: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		ctx["did"] = false
+		if not picked.is_empty():
+			var unit := m.card(picked[0])
+			if e.get("discard", false):
+				if m.unlink_captive(unit):
+					unit.controller = unit.owner
+					m.discard_from_hand_or_deck(unit.owner, unit)
+					ctx["did"] = true
+			else:
+				ctx["did"] = m.rescue_captive(unit)
+		return DONE
+	var options: Array = []
+	if e.get("selected_guard", false) or e.get("source_guard", false):
+		var guard := m.card(ctx.get("src" if e.get("source_guard", false) else "it", 0))
+		if guard and guard.in_play():
+			options.append_array(guard.flags.get("captives", []))
+	elif e.get("friendly_guard", false):
+		for guard in m.players[ctx["ctl"]].units:
+			options.append_array(guard.flags.get("captives", []))
+	elif e.get("any_guard", false):
+		for guard in m.all_units():
+			options.append_array(guard.flags.get("captives", []))
+		for player in m.players:
+			if not player.base.in_play():
+				options.append_array(player.base.flags.get("captives", []))
+	var chooser := _effect_player(m, e.get("chooser", "self"), ctx)
+	if e.get("owned_only", false):
+		options = options.filter(func(uid): return m.card(uid).owner == chooser)
+	if options.is_empty():
+		ctx["did"] = false
+		return DONE
+	_ask(m, ctx, "search", "Choose a captured card to discard" if e.get("discard", false) else "Choose a captured card to rescue",
+		options, 0 if e.get("optional", false) else 1, 1, e, chooser)
+	m.pending["hidden_cards"] = not e.get("owned_only", false)
+	return SUSPEND
+
+
+static func _choose_host_upgrades(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var all_non_unique: bool = e.get("all_non_unique", false)
+	var eligible := func(unit: CardInst) -> Array:
+		return unit.upgrades.filter(func(upgrade): return not all_non_unique or not upgrade.unique())
+	if not ctx.has("_choice"):
+		var hosts := m.all_units().filter(func(unit): return not eligible.call(unit).is_empty())
+		if hosts.is_empty():
+			ctx["did"] = false
+			return DONE
+		_ask(m, ctx, "target", "Choose a unit with upgrades", hosts.map(func(unit): return unit.uid),
+			0 if e.get("optional", false) else 1, 1, e)
+		return SUSPEND
+	var choice: Array = ctx["_choice"]
+	ctx.erase("_choice")
+	if ctx.erase("_choosing_host_upgrades"):
+		for uid in choice:
+			m.defeat(m.card(uid))
+		ctx["did"] = not choice.is_empty()
+		return DONE
+	if choice.is_empty():
+		ctx["did"] = false
+		return DONE
+	var upgrades: Array = eligible.call(m.card(choice[0]))
+	if all_non_unique:
+		for upgrade in upgrades:
+			m.defeat(upgrade)
+		ctx["did"] = not upgrades.is_empty()
+		return DONE
+	ctx["_choosing_host_upgrades"] = true
+	_ask(m, ctx, "target", "Choose any number of upgrades to defeat", upgrades.map(func(upgrade): return upgrade.uid),
+		0, upgrades.size(), e)
+	return SUSPEND
+
+
+static func _choose_resources(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var ctl: int = ctx["ctl"]
+	var exhaust: bool = e.get("exhaust", false)
+	var toggle: bool = e.get("toggle", false)
+	if ctx.has("_choice"):
+		var chosen: Array = ctx["_choice"]
+		for uid in chosen:
+			var resource := m.card(uid)
+			m.exhaust(resource, not resource.exhausted if toggle else exhaust)
+		ctx["did"] = not chosen.is_empty()
+		ctx.erase("_choice")
+		return DONE
+	var options: Array = []
+	for player in m.players:
+		if (e["side"] == "friendly" and player.index != ctl) or (e["side"] == "enemy" and player.index == ctl):
+			continue
+		for resource in player.resources:
+			if toggle or resource.exhausted != exhaust:
+				options.append(resource.uid)
+	if options.is_empty():
+		ctx["did"] = false
+		return DONE
+	var multiplier := _effect_count(m, e, ctx, m.card(ctx.get("src", 0)), []) if e.has("count_from") or e.has("count_targets") else 1
+	var requested := int(e.get("n", 1)) * multiplier
+	var maximum := mini(requested, options.size())
+	if maximum == 0:
+		ctx["did"] = false
+		return DONE
+	var minimum := 0 if e.get("optional", false) else maximum
+	var prompt := "Choose a resource to exhaust or ready" if toggle else ("Choose resources to exhaust" if exhaust else "Choose resources to ready")
+	_ask(m, ctx, "resource", prompt, options, minimum, maximum, e)
+	m.pending["hidden_cards"] = true
+	return SUSPEND
+
+
+static func _inspect_enemy_resources(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var enemy: PlayerState = m.players[m.opp(ctx["ctl"])]
+	if ctx.has("_choice") and ctx.has("inspected_resource_ids"):
+		var picked: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		ctx.erase("inspected_resource_ids")
+		if not picked.is_empty():
+			m.defeat_resource(m.card(picked[0]), enemy.index)
+			if not enemy.deck.is_empty():
+				m.move_to_resources(enemy.index, enemy.deck[0], false)
+		return DONE
+	if ctx.has("_choice"):
+		var revealed: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		ctx["inspected_resource_ids"] = revealed
+		_ask(m, ctx, "search", "Defeat one of these resources?", revealed, 0, 1, e)
+		m.pending["reveal"] = revealed
+		return SUSPEND
+	var options := enemy.resources.map(func(resource): return resource.uid)
+	if options.is_empty():
+		return DONE
+	var count := mini(int(e["n"]), options.size())
+	_ask(m, ctx, "resource", "Choose enemy resources to inspect", options, count, count, e)
+	m.pending["hidden_cards"] = true
+	return SUSPEND
+
+
+static func _assign_unit_damage(m: Match, ctx: Dictionary) -> int:
+	var player: int = ctx["ctl"]
+	var enemies: Array = m.players[m.opp(player)].units.map(func(unit): return unit.uid)
+	var friendly: Array = m.players[player].units.map(func(unit): return unit.uid)
+	if enemies.is_empty() or friendly.is_empty():
+		return DONE
+	if not ctx.has("damage_dealers"):
+		if friendly.size() > enemies.size() and not ctx.has("_choice"):
+			_ask(m, ctx, "target", "Choose which friendly units deal damage", friendly, enemies.size(), enemies.size(), {"op": "select"})
+			return SUSPEND
+		ctx["damage_dealers"] = ctx.get("_choice", friendly)
+		ctx.erase("_choice")
+		ctx["damage_recipients"] = []
+	var recipients: Array = ctx["damage_recipients"]
+	var dealers: Array = ctx["damage_dealers"]
+	if ctx.has("_choice"):
+		recipients.append(ctx["_choice"][0])
+		ctx.erase("_choice")
+	if recipients.size() < dealers.size():
+		var next := m.card(dealers[recipients.size()])
+		var options := enemies.filter(func(uid): return uid not in recipients)
+		_ask(m, ctx, "target", "Choose a different enemy for %s to damage" % next.name(), options, 1, 1, {"op": "damage"})
+		return SUSPEND
+	var packets: Array = []
+	for index in recipients.size():
+		packets.append(damage_packet(m.card(recipients[index]), 1, m.card(dealers[index])))
+	queue_damage(m, packets, {}, [], ctx)
+	return DONE
+
+
+static func _offer_revealed_play(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var revealed := m.card(ctx.get("revealed", 0))
+	if not revealed or revealed.zone != "deck":
+		return DONE
+	if not ctx.has("revealed_player"):
+		if not ctx.has("_choice"):
+			_ask(m, ctx, "option", "Choose who may play %s" % revealed.name(), [0, 1], 1, 1, e)
+			m.pending["labels"] = m.players.map(func(player): return player.display_name)
+			return SUSPEND
+		ctx["revealed_player"] = ctx["_choice"][0]
+		ctx.erase("_choice")
+	var p: int = ctx["revealed_player"]
+	var options := {"free": true}
+	var modes := _hand_play_modes(m, p, revealed, {"kind": "card"}, options)
+	if modes.is_empty():
+		return DONE
+	if not ctx.has("_choice"):
+		var choices := [0] # decline
+		var labels := ["Leave on top"]
+		for piloting in modes:
+			choices.append(2 if piloting else 1)
+			labels.append("Play as Pilot" if piloting else "Play for free")
+		_ask(m, ctx, "option", "Play %s for free?" % revealed.name(), choices, 1, 1, e, p)
+		m.pending["labels"] = labels
+		m.pending["reveal"] = [revealed.uid]
+		return SUSPEND
+	var chosen: int = ctx["_choice"][0]
+	ctx.erase("_choice")
+	if chosen != 0:
+		m.players[revealed.owner].deck.erase(revealed)
+		revealed.zone = "limbo"
+		m.push_frame([{"op": "token", "name": "credit", "n": revealed.cost()}], {"ctl": m.opp(p), "src": ctx.get("src", 0)})
+		m._play_card(p, revealed, false, options.merged({"piloting": chosen == 2}, true))
+	return DONE
+
+
+static func _choose_friendly_abilities(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	if ctx.has("_choice"):
+		var selection: Array = ctx["_choice"]
+		var options: Array = ctx["friendly_ability_options"]
+		selection.reverse()
+		ctx.erase("_choice")
+		ctx.erase("friendly_ability_options")
+		for index in selection:
+			m.push_ability(options[index][0], options[index][1])
+		return DONE
+	var possibilities: Array = []
+	var labels: Array = []
+	for unit in m.players[ctx["ctl"]].units:
+		if not unit.has_trait(e["trait"]):
+			continue
+		for ability in unit.abilities_with(e["trigger"]):
+			if m._ability_available(unit, ability):
+				possibilities.append([unit, ability])
+				labels.append("%s · %s" % [unit.name(), ability["text"]])
+	if possibilities.is_empty():
+		return DONE
+	ctx["friendly_ability_options"] = possibilities
+	_ask(m, ctx, "option", "Choose abilities in the order to resolve them", range(labels.size()), 0, labels.size(), e)
+	m.pending["labels"] = labels
+	return SUSPEND
+
+
 static func _scry(m: Match, e: Dictionary, ctx: Dictionary) -> int:
-	var ps: PlayerState = m.players[ctx.get("ctl", 0)]
+	var ps: PlayerState = m.players[_effect_player(m, e.get("who", "self"), ctx)]
 	if ctx.has("_choice"):
 		for uid in ctx["_choice"]:
 			var c := m.card(uid)
-			ps.deck.erase(c)
-			ps.deck.append(c)
+			if e.get("discard", false):
+				m.discard_from_hand_or_deck(ps.index, c)
+			else:
+				ps.deck.erase(c)
+				ps.deck.append(c)
 		ctx.erase("_choice")
 		ctx["did"] = true
 		return DONE
@@ -1343,21 +3233,44 @@ static func _scry(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var top: Array = []
 	for i in mini(int(e.get("n", 1)), ps.deck.size()):
 		top.append(ps.deck[i].uid)
-	_ask(m, ctx, "scry", "Choose cards to put on the bottom of your deck", top, 0, top.size(), e)
+	if e.get("discard", false):
+		_ask(m, ctx, "scry", "Pick a card to discard", top, 1, 1, e)
+	else:
+		_ask(m, ctx, "scry", "Choose cards to put on the bottom of your deck", top, 0, top.size(), e)
 	m.pending["reveal"] = top
 	return SUSPEND
 
 
 static func _search(m: Match, e: Dictionary, ctx: Dictionary) -> int:
-	var ps: PlayerState = m.players[ctx.get("ctl", 0)]
+	var ps: PlayerState = m.players[_effect_player(m, e.get("who", "self"), ctx)]
 	var limit := int(e.get("n", 5))
+	if e.get("search_count_from_allocated", false):
+		limit *= int(ctx.get("allocated_amount", 0))
+	if e.get("search_count_from_defeats", false):
+		limit = int(m.defeated_this_phase[0]) + int(m.defeated_this_phase[1])
 	var source := m.card(ctx.get("src", 0))
 	if e.has("n_if_unique") and source and source.unique():
 		limit = int(e["n_if_unique"])
+	for unit in ps.units:
+		for ability in unit.abilities_with("constant"):
+			if ability.get("flag") == "double_deck_search":
+				limit = mini(limit * 2, ps.deck.size())
 	var n := ps.deck.size() if e.get("whole_deck", false) else mini(limit, ps.deck.size())
+	if n == 0:
+		ctx["did"] = false
+		return DONE
 	var top: Array = ps.deck.slice(0, n)
 	var play := e.has("play")
+	var play_options: Dictionary = e.get("play", {})
+	if e.has("host_from"):
+		var host := m.card(ctx.get(e["host_from"], 0))
+		if not host or not host.in_play():
+			ctx["did"] = false
+			return DONE
+		play_options = play_options.merged({"target": host}, true)
 	var destination: String = e.get("destination", "hand")
+	if destination == "discard":
+		ctx["searched_discard_ids"] = []
 	if ctx.has("_choice"):
 		var plays: Array = []
 		var to_top: Array = []
@@ -1368,26 +3281,34 @@ static func _search(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			ps.deck.erase(c)
 			if play:
 				c.zone = "limbo"
-				plays.append({"op": "_play_searched_card", "uid": uid, "options": e["play"]})
+				plays.append({"op": "_play_searched_card", "uid": uid, "options": play_options})
 			elif destination == "deck_top":
 				c.zone = "limbo"
 				to_top.append(c)
 				m.events.append({"t": "reveal_top", "uid": uid})
 			elif destination == "resource":
 				m.move_to_resources(ps.index, c, true)
+			elif destination == "discard":
+				m.discard_from_hand_or_deck(ps.index, c)
+				ctx["searched_discard_ids"].append(uid)
 			else:
 				c.zone = "hand"
 				ps.hand.append(c)
 				m.events.append({"t": "draw", "p": ps.index, "uid": uid, "reveal": e.get("reveal_selected", true)})
+				m.on_card_drawn(c)
 				drawn += 1
 		if e.get("whole_deck", false):
 			m._shuffle(ps.deck)
 		else:
 			var remaining := top.filter(func(c): return c.zone == "deck")
-			for c in remaining:
-				ps.deck.erase(c)
-			m._shuffle(remaining)
-			ps.deck.append_array(remaining)
+			if e.get("discard_rest", false):
+				for c in remaining:
+					m.discard_from_hand_or_deck(ps.index, c)
+			else:
+				for c in remaining:
+					ps.deck.erase(c)
+				m._shuffle(remaining)
+				ps.deck.append_array(remaining)
 		to_top.reverse()
 		for card in to_top:
 			card.zone = "deck"
@@ -1414,11 +3335,15 @@ static func _search(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		if not _search_matches(card, f, ps.units):
 			continue
 		if play:
+			if m.card_play_prohibited(ps.index, card):
+				continue
 			if card.card_type() == "unit" and not m.arena_for(card) in m.rules.arenas:
 				continue
 			if card.card_type() == "upgrade" and upgrade_targets(m, ps.index, card).is_empty():
 				continue
-			if m.play_cost(ps.index, card, false, e["play"]) > ps.available():
+			if e.has("host_from") and play_options["target"] not in upgrade_targets(m, ps.index, card):
+				continue
+			if m.minimum_play_cost(ps.index, card, false, play_options) > ps.available():
 				continue
 		if card.cost() <= int(e.get("combined_cost", 9999)):
 			ok.append(card.uid)
@@ -1426,14 +3351,23 @@ static func _search(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	for c in top:
 		reveal.append(c.uid)
 	var maximum := mini(int(e.get("count", 1)), ok.size())
+	var minimum := maximum if e.get("required", false) else 0
+	if e.get("reveal_all", false):
+		for uid in reveal:
+			m.events.append({"t": "reveal_top", "uid": uid, "p": ps.index})
+		if maximum == 0:
+			ctx["_choice"] = []
+			return _search(m, e, ctx)
 	var prompt := "Choose up to %d card(s) to draw" % maximum
+	if minimum == 1:
+		prompt = "Choose a unit to draw"
 	if play:
 		prompt = "Choose up to %d card(s) to play" % maximum
 	elif destination == "deck_top":
 		prompt = "Choose up to %d cards for the top of your deck, in order" % maximum
 	elif destination == "resource":
 		prompt = "Choose a card to resource"
-	_ask(m, ctx, "search", prompt, ok, 0, maximum, e)
+	_ask(m, ctx, "search", prompt, ok, minimum, maximum, e, ps.index)
 	m.pending["reveal"] = reveal
 	return SUSPEND
 
@@ -1473,6 +3407,48 @@ static func selection_cost(m: Match, ids: Array) -> int:
 	return total
 
 
+static func selection_hp(m: Match, ids: Array) -> int:
+	var total := 0
+	for id in ids:
+		total += maxi(0, m.card(id).remaining_hp())
+	return total
+
+
+static func selection_allowed(m: Match, ids: Array, effect: Dictionary) -> bool:
+	if effect.has("combined_power") and selection_power(m, ids) > int(effect["combined_power"]):
+		return false
+	if effect.get("require_full_count", false) and not ids.is_empty() and ids.size() != int(effect["n"]):
+		return false
+	if effect.has("combined_cost") and selection_cost(m, ids) > int(effect["combined_cost"]):
+		return false
+	if effect.has("combined_hp") and selection_hp(m, ids) > int(effect["combined_hp"]):
+		return false
+	if effect.get("same_selection_arena", false) and ids.size() > 1:
+		var arena := m.card(ids[0]).zone
+		if not ids.all(func(id): return m.card(id).zone == arena):
+			return false
+	if effect.get("shared_selection_trait", false) and ids.size() > 1:
+		return m.card(ids[0]).traits().any(func(trait_name):
+			return ids.all(func(id): return m.card(id).has_trait(trait_name)))
+	if effect.get("different_selection_names", false):
+		var names := {}
+		for uid in ids:
+			var name := m.card(uid).name().to_lower()
+			if names.has(name):
+				return false
+			names[name] = true
+	return true
+
+
+static func selection_power(m: Match, ids: Array) -> int:
+	var total := 0
+	for uid in ids:
+		var unit := m.card(uid)
+		if unit:
+			total += unit.power()
+	return total
+
+
 static func _attack_with(m: Match, e: Dictionary, ctx: Dictionary, attackers: Array) -> int:
 	var selector: Dictionary = e.get("t", {})
 	var modifiers: Array = selector.get("attack_modifiers", [])
@@ -1486,17 +3462,41 @@ static func _attack_with(m: Match, e: Dictionary, ctx: Dictionary, attackers: Ar
 			ctx["it"] = a.uid
 			ctx["attack_defender"] = tgt.uid
 			a.mods.append_array(modifiers)
+			var bonus := 0
+			var defending: PlayerState = m.players[tgt.controller]
+			match e.get("power_scale", ""):
+				"hand": bonus = m.players[a.controller].hand.size()
+				"defenders": bonus = defending.units.size()
+				"defenders_in_arena": bonus = defending.units_in(a.zone).size()
+			if bonus > 0:
+				a.mods.append({"p": bonus, "dur": "attack"})
+			if e.get("prevent_attack_damage", false):
+				a.mods.append({"prevent_all_damage": true, "dur": "attack"})
+			if e.get("prevent_attack_combat", false):
+				a.mods.append({"prevent_combat_damage": true, "dur": "attack"})
+			if e.has("grant_attack_ability"):
+				a.grant_modifier({"abilities": [e["grant_attack_ability"]], "dur": "attack"})
+			if e.get("redirect_excess", false):
+				a.mods.append({"redirect_excess": true, "dur": "attack"})
+			if e.get("copy_searched_unit", false):
+				var searched: Array = ctx.get("searched_discard_ids", [])
+				if not searched.is_empty():
+					var copied := m.card(searched[0])
+					a.grant_modifier({"abilities": copied.abilities().duplicate(true), "dur": "attack"})
+					for keyword in copied.keyword_list():
+						a.grant_modifier({"kw": keyword["k"], "v": keyword["v"], "dur": "attack"})
 			if e.get("swap_raid_restore", false):
 				a.mods.append({"swap_raid_restore": true, "dur": "attack"})
 			for pre in e.get("pre", []):
 				if not condition(m, pre.get("if", {}), ctx):
 					continue
 				if pre.get("op") == "buff":
-					a.mods.append({"p": int(pre.get("p", 0)), "h": int(pre.get("h", 0)), "dur": "attack"})
+					var recipient := tgt if pre.get("t", {}).get("s") == "defender" else a
+					recipient.mods.append({"p": int(pre.get("p", 0)), "h": int(pre.get("h", 0)), "dur": "attack"})
 				elif pre.get("op") == "gain_kw":
-					a.mods.append({"kw": pre["kw"], "v": int(pre.get("v", 1)), "dur": "attack"})
+					a.grant_modifier({"kw": pre["kw"], "v": int(pre.get("v", 1)), "dur": "attack"})
 			if e.get("first_strike", false):
-				a.mods.append({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
+				a.grant_modifier({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
 			if e.get("defender_damage_bonus", false) and tgt.in_play():
 				a.mods.append({"p": tgt.damage, "dur": "attack"})
 			if e.get("blank_defender", false) and tgt.in_play():
@@ -1505,13 +3505,13 @@ static func _attack_with(m: Match, e: Dictionary, ctx: Dictionary, attackers: Ar
 				a.mods.append({"p": 2, "dur": "attack"})
 				tgt.mods.append({"p": -2, "dur": "attack"})
 			if e.get("attack_with_hp", false):
-				a.mods.append({"abilities": [{"trigger": "constant", "flag": "attack_with_hp"}], "dur": "attack"})
+				a.grant_modifier({"abilities": [{"trigger": "constant", "flag": "attack_with_hp"}], "dur": "attack"})
 			if e.get("different_odd_power", false):
 				var revealed := m.card(ctx.get("revealed", 0))
 				if revealed and revealed.cost() % 2 == 1 and a.cost() % 2 == 1 and revealed.cost() != a.cost():
 					a.mods.append({"p": 1, "dur": "attack"})
 			if e.get("falcon_first_strike", false) and a.name() == "Millennium Falcon":
-				a.mods.append({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
+				a.grant_modifier({"abilities": [{"trigger": "constant", "flag": "first_strike"}], "dur": "attack"})
 			m.begin_attack(a, tgt, false, selector.get("units_only", false))
 			ctx["did"] = true
 			return DONE
@@ -1542,6 +3542,14 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	match op:
 		"_play_without_cost":
 			m._play_card(ctx["ctl"], m.card(ctx["src"]), false, {"free": true, "direct_action": true})
+		"_damage_packets":
+			if not ctx.has("_damage_batch"):
+				if e.get("track_applied", false):
+					ctx["damage_dealt"] = 0
+				ctx["_damage_batch"] = {"packets": e["packets"].duplicate(true), "index": 0, "trigger_frames": [], "clone_players": []}
+			return _resolve_damage_batch(m, e, ctx)
+		"_resume_play":
+			m._play_card(ctx["ctl"], m.card(ctx["src"]), e["smuggle"], e["opts"])
 		"_repeat_when_played":
 			if not ctx.has("_choice"):
 				_ask(m, ctx, "yesno", "Use this When Played ability again?", [1, 0], 1, 1, e)
@@ -1569,13 +3577,69 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			if selected.zone == "limbo":
 				ctx["played_entries"][selected.uid] = selected.entry_serial + 1
 				m._play_card(ctx["ctl"], selected, false, e["options"])
+		"_play_revealed_resource":
+			var resource := m.card(e["uid"])
+			if resource and resource.zone == "resource" and resource.controller == ctx["ctl"] and m.arena_for(resource) in m.rules.arenas:
+				m._play_card(ctx["ctl"], resource, false, {"free": true, "from_resource": true})
+		"_prepare_entry_abilities":
+			return _prepare_entry_abilities(m, e, ctx)
+		"_copy_entry_form":
+			var card := m.card(ctx["src"])
+			var choices := m.all_units().filter(func(unit):
+				return not unit.is_leader_unit() and not unit.has_trait("vehicle") and m.arena_for(unit) in m.rules.arenas)
+			if not choices.is_empty() and not ctx.has("_choice"):
+				_ask(m, ctx, "target", "Enter play as a copy of another unit?", choices.map(func(unit): return unit.uid), 0, 1, e)
+				return SUSPEND
+			var picked: Array = ctx.get("_choice", [])
+			ctx.erase("_choice")
+			var play_options: Dictionary = e["opts"].merged({"entry_copy": picked[0] if not picked.is_empty() else 0}, true)
+			m._play_card(ctx["ctl"], card, e["smuggle"], play_options)
+		"_free_copy_play":
+			var card := m.card(ctx["src"])
+			var player: int = ctx["ctl"]
+			var play_options: Dictionary = e["opts"].merged({"free_copy_decided": true}, true)
+			var can_pay: bool = m.play_cost(player, card, e["smuggle"], play_options) <= m.players[player].available()
+			if can_pay and not ctx.has("_choice"):
+				_ask(m, ctx, "yesno", "Play this copy for free?", [1, 0], 1, 1, e)
+				return SUSPEND
+			play_options["free"] = not can_pay or ctx.get("_choice", [0])[0] == 1
+			ctx.erase("_choice")
+			m._play_card(player, card, e["smuggle"], play_options)
+		"_choose_smuggle_rule":
+			var card := m.card(ctx["src"])
+			var player: int = ctx["ctl"]
+			var options: Array = e["options"]
+			if not ctx.has("_choice"):
+				_ask(m, ctx, "option", "Choose a Smuggle cost", range(options.size()), 1, 1, e)
+				m.pending["labels"] = options.map(func(rule):
+					var amount := m.play_cost(player, card, true, e["opts"].merged({"smuggle_rule": rule}, true))
+					return "Smuggle (%d)%s" % [amount, " · deal %d damage to a friendly unit" % rule["extra_damage"] if rule.has("extra_damage") else ""])
+				return SUSPEND
+			var rule: Dictionary = options[ctx["_choice"][0]]
+			ctx.erase("_choice")
+			m._play_card(player, card, true, e["opts"].merged({"smuggle_rule": rule}, true))
+		"_pay_smuggle_damage":
+			var card := m.card(ctx["src"])
+			var player: PlayerState = m.players[ctx["ctl"]]
+			if not ctx.has("_choice"):
+				if player.units.is_empty():
+					return DONE
+				_ask(m, ctx, "target", "Deal %d damage to a friendly unit to Smuggle" % e["n"],
+					player.units.map(func(unit): return unit.uid), 1, 1, e)
+				return SUSPEND
+			var packet := damage_packet(m.card(ctx["_choice"][0]), e["n"], card)
+			ctx.erase("_choice")
+			queue_damage(m, [packet], {"resolve_defeat": true}, [
+				{"op": "_resume_play", "smuggle": true, "opts": e["opts"].merged({"smuggle_damage_paid": true}, true)}], ctx)
 		"_damage_searched_units":
 			var recorded: Dictionary = ctx["played_entries"]
 			var source := m.card(ctx.get("src", 0))
+			var packets: Array = []
 			for uid in recorded:
 				var unit := m.card(uid)
 				if unit and unit.in_play() and unit.entry_serial == recorded[uid]:
-					m.deal_damage(unit, int(e["n"]), source)
+					packets.append(damage_packet(unit, int(e["n"]), source))
+			queue_damage(m, packets)
 		"_bottom_opening_hand":
 			var ps: PlayerState = m.players[ctx["ctl"]]
 			if m.round_num != 1:
@@ -1593,6 +3657,30 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				return DONE
 			_ask(m, ctx, "hand", "Choose %d cards for the bottom of your deck, in order" % amount, ps.hand.map(func(c): return c.uid), amount, amount)
 			return SUSPEND
+		"_pay_credit_cost":
+			var player: PlayerState = m.players[ctx["ctl"]]
+			player.credits -= 1
+			m.events.append({"t": "credits", "p": player.index, "n": -1})
+		"_protect_base_upgrade":
+			var upgrade := m.card(ctx["src"])
+			if not ctx.has("_choice"):
+				var protectors := m.base_upgrade_protectors(upgrade)
+				if protectors.is_empty():
+					m.defeat(upgrade, false, true)
+					return DONE
+				_ask(m, ctx, "target", "Defeat a friendly unit instead of the base upgrade?", protectors.map(func(unit): return unit.uid),
+					0, 1, {"op": "defeat"})
+				return SUSPEND
+			var picks: Array = ctx["_choice"]
+			ctx.erase("_choice")
+			if picks.is_empty():
+				m.defeat(upgrade, false, true)
+			else:
+				m.defeat(m.card(picks[0]))
+		"_clear_base_protection":
+			var upgrade := m.card(ctx["src"])
+			if upgrade:
+				upgrade.flags.erase("base_protection_pending")
 		"_recycle_resource", "_choose_defeat_resource", "_sundari_resource", "_defeat_friendly_token", "_resource_hand", "_return_resource":
 			var ps: PlayerState = m.players[ctx["ctl"]]
 			if ctx.has("_choice"):
@@ -1659,6 +3747,7 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 						c.zone = "hand"
 						ps.hand.append(c)
 						m.events.append({"t": "draw", "uid": c.uid, "p": ps.index, "reveal": true})
+						m.on_card_drawn(c)
 						m.on_cards_drawn(ps.index)
 					m._shuffle(ps.deck)
 				elif not selected.is_empty():
@@ -1727,11 +3816,12 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var targets: Array = result
 			if not targets.is_empty():
 				var unit: CardInst = targets[0]
-				m.deal_damage(unit, 1, m.card(ctx["src"]))
-				if unit.damage >= unit.max_hp():
-					m.defeat(unit)
-					if not unit.in_play():
-						m.push_frame([{"op": "damage", "n": 1, "t": {"s": "choose", "kind": "unit_or_base", "opt": true}}], ctx.duplicate())
+				queue_damage(m, [damage_packet(unit, 1, m.card(ctx["src"]))], {"resolve_defeat": true}, [
+					{"op": "_vader_pilot_followup", "target": unit.uid, "entry": unit.entry_serial}], ctx)
+		"_vader_pilot_followup":
+			var target := m.card(e["target"])
+			if target and not target.in_play() and target.entry_serial == e["entry"]:
+				m.push_frame([{"op": "damage", "n": 1, "t": {"s": "choose", "kind": "unit_or_base", "opt": true}}], ctx.duplicate())
 		"_plot":
 			var controller: int = ctx["ctl"]
 			if ctx.has("_choice"):
@@ -1747,7 +3837,7 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var options: Array = []
 			for uid in e["ids"]:
 				var candidate := m.card(uid)
-				if candidate == null or candidate.zone != "resource":
+				if candidate == null or candidate.zone != "resource" or m.card_play_prohibited(controller, candidate):
 					continue
 				if candidate.card_type() == "upgrade" and upgrade_targets(m, controller, candidate).is_empty():
 					continue
@@ -1760,7 +3850,14 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			_ask(m, ctx, "hand", "Plot: play a card from resources after deploying your leader, or skip", options, 0, 1)
 			return SUSPEND
 		"_draw":
-			m.draw(int(e["p"]), int(e["n"]))
+			var player := int(e["p"])
+			var count := int(e["n"])
+			if e.get("regroup", false):
+				for source in m.trigger_sources():
+					if source.controller == player:
+						for ability in source.abilities_with("constant"):
+							count += int(ability.get("regroup_extra_draw", 0))
+			m.draw(player, count)
 		"_mulligan":
 			var p := int(e["p"])
 			if ctx.has("_choice"):
@@ -1842,29 +3939,8 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				return DONE
 			_ask(m, ctx, "target", "Cost: defeat a friendly upgrade (choose the unit)", hosts, 1, 1, {"op": "defeat"})
 			return SUSPEND
-		"_exploit":
-			var c := m.card(int(e["uid"]))
-			var xp: int = ctx.get("ctl", 0)
-			var units: Array = []
-			for u in m.players[xp].units:
-				if not u.is_leader_unit():
-					units.append(u.uid)
-			var full := m.play_cost(xp, c)
-			var need := maxi(0, ceili((full - m.players[xp].available()) / 2.0))
-			var mx := mini(c.kw("exploit"), units.size())
-			if ctx.has("_choice"):
-				var sel: Array = ctx["_choice"]
-				ctx.erase("_choice")
-				for uid in sel:
-					m.defeat(m.card(uid))
-				m._play_card(xp, c, false, {"discount": 2 * sel.size()})
-				return DONE
-			if mx <= 0:
-				m._play_card(xp, c, false)
-				return DONE
-			_ask(m, ctx, "target", "Exploit %d: defeat friendly units to reduce the cost by 2 each (need %d)" % [c.kw("exploit"), need], units, need, mx, {"op": "defeat"})
-			m.pending["hostile"] = false
-			return SUSPEND
+		"_discounted_play_payment":
+			return _discounted_play_payment(m, e, ctx)
 		"_deck_to_resources":
 			var p := int(e["p"])
 			for _i in int(e.get("n", 1)):
@@ -1873,6 +3949,12 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"_start_action":
 			m.phase = "action"
 			m.start_action_phase()
+		"_bounty_collected":
+			m.player_trigger(ctx["ctl"], "bounty_collected", {"collected_bounty": e["original"]})
+		"_rescue_from_guard":
+			var captive := m.card(e["uid"])
+			if captive and captive.flags.get("guard", 0) == e["guard"]:
+				m.rescue_captive(captive)
 		"_command_deployed":
 			var p := int(e["p"])
 			m._notify_leader_deployed(p, m.players[p].leader, true)
@@ -1900,18 +3982,55 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"_ready_all":
 			for ps in m.players:
 				for u in ps.units:
-					if not u.flags.erase("skip_regroup_ready") and u.can_ready():
-						u.exhausted = false
+					if not u.flags.erase("skip_regroup_ready") and not u.abilities_with("constant").any(func(ability):
+						return ability.get("flag") == "regroup_ready_min_power" and u.power() < int(ability["power"])):
+						m.exhaust(u, false, false)
 				for r in ps.resources:
 					r.exhausted = false
 				for leader in ps.leaders():
 					if leader.zone == "leader" and leader.can_ready():
 						leader.exhausted = false
 			m.events.append({"t": "ready_all"})
+			var triggers: Array = []
+			for source in m.trigger_sources():
+				for ability in source.abilities_with("regroup_ready"):
+					triggers.append(m._ability_frame(source, ability))
+			m.queue_trigger_window(triggers, "regroup ready")
+		"_redirect_attack_excess":
+			var attacker := m.card(m.attack["a"])
+			var units := m.all_units().filter(func(unit):
+				return unit.zone == m.attack["attack_arena"] and unit != attacker and unit.uid != m.attack["t"] and not m._would_defeat_from_hp(unit))
+			if not units.is_empty() and not ctx.has("_choice"):
+				_ask(m, ctx, "target", "Deal excess damage to another unit?", units.map(func(unit): return unit.uid), 0, 1, {"op": "damage"})
+				return SUSPEND
+			var picked: Array = ctx.get("_choice", [])
+			ctx.erase("_choice")
+			if picked.is_empty():
+				m._overwhelm(attacker, e["n"], e["event_index"], true)
+			else:
+				m.push_frame([{"op": "_combat_extra_damage", "packet": damage_packet(m.card(picked[0]), e["n"], attacker, false, true)}], ctx.duplicate())
+		"_combat_extra_damage":
+			var packet: Dictionary = e["packet"]
+			var held: Array = ctx.get("extra_damage_triggers", [])
+			ctx["extra_damage_triggers"] = held
+			var applied = resolve_damage_packet(m, packet, ctx, held)
+			if applied == null:
+				return SUSPEND
+			m.frames.append_array(held)
+			if applied > 0 and e.get("base_overflow", false) and packet["target"] == e["base"]:
+				m._notify_base_combat_damage(m.card(packet["source"]), m.card(packet["target"]), applied)
 		"_new_round":
 			m.end_round()
 		"_combat":
-			m.resolve_combat()
+			return m.resolve_combat(ctx)
+		"_choose_second_defender":
+			if not ctx.has("_choice"):
+				_ask(m, ctx, "attack_target", "Attack one more defending unit?", e["other_units"], 0, 1, e)
+				return SUSPEND
+			var picked: Array = ctx["_choice"]
+			ctx.erase("_choice")
+			m.begin_attack(m.card(ctx["src"]), m.card(e["defender"]), e["ambush"], e["units_only"],
+				picked[0] if not picked.is_empty() else 0)
 		"_before_combat":
 			m._state_based()
 		"_choose_combat_order":
@@ -1949,12 +4068,31 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 				return DONE
 			_ask(m, ctx, "target", "Choose a Vehicle for %s" % leader.name(), opts, 1, 1, {"op": "attach"})
 			return SUSPEND
+		"_choose_upgrade_host":
+			var upgrade := m.card(ctx.get("src", 0))
+			var player: int = ctx["ctl"]
+			var options: Dictionary = e["opts"]
+			if ctx.has("_choice"):
+				var selection := m.card(ctx["_choice"][0])
+				ctx.erase("_choice")
+				m._play_card(player, upgrade, e["smuggle"], options.merged({"target": selection}, true))
+				return DONE
+			var available: int = m.players[player].available()
+			var hosts := m.upgrade_hosts(player, upgrade, options).filter(func(host):
+				return m.minimum_play_cost(player, upgrade, e["smuggle"], options.merged({"target": host}, true)) <= available)
+			if hosts.is_empty():
+				return DONE
+			_ask(m, ctx, "target", "Attach %s" % upgrade.name(), hosts.map(func(host): return host.uid), 1, 1, {"op": "attach"})
+			m.pending["hostile"] = int(upgrade.data.get("power", 0)) < 0
+			return SUSPEND
 		"_attach":
 			var up := m.card(int(e["uid"]))
 			var p: int = ctx.get("ctl", 0)
 			if ctx.has("_choice"):
 				var tgt := m.card(ctx["_choice"][0])
 				ctx.erase("_choice")
+				if tgt.in_play() and ctx.has("play_record"):
+					ctx["play_record"].merge({"host": tgt.uid, "host_entry": tgt.entry_serial, "host_controller": tgt.controller})
 				m.attach_upgrade(up, tgt, ctx)
 				return DONE
 			var opts: Array = []
@@ -1984,11 +4122,13 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var opts: Array = []
 			var was := u.exhausted
 			u.exhausted = false
-			opts = m.attack_targets(u, false, true)
+			var can_attack_base := m.continuous_bonus(u, "ambush_base", "") > 0
+			opts = m.attack_targets(u, false, not can_attack_base)
 			u.exhausted = was
 			if opts.is_empty():
 				return DONE
-			_ask(m, {"ctl": u.controller, "src": u.uid}, "target", "Ambush: %s may attack an enemy unit" % u.name(), opts, 0, 1, {"op": "damage"})
+			var target_description := "a unit or base" if can_attack_base else "an enemy unit"
+			_ask(m, {"ctl": u.controller, "src": u.uid}, "target", "Ambush: %s may attack %s" % [u.name(), target_description], opts, 0, 1, {"op": "damage"})
 			return SUSPEND
 		"_bottom_from_hand":
 			var p: int = ctx.get("ctl", 0)
@@ -2071,7 +4211,9 @@ static func _choose_one(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	if opts.is_empty():
 		return DONE
 	var selected: Array = ctx.get("_selected_modes", [])
-	var count := int(e.get("count", 1))
+	var count := int(ctx.get("hand_discard_count", 0)) if e.get("count_from_discard", false) else int(e.get("count", 1))
+	if count <= 0:
+		return DONE
 	if ctx.has("_choice"):
 		var sel: Array = ctx["_choice"]
 		ctx.erase("_choice")
@@ -2079,13 +4221,23 @@ static func _choose_one(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			ctx.erase("_selected_modes")
 			ctx["did"] = false
 			return DONE
+		if e.get("repeat_modes", false):
+			if count > 1:
+				m.push_frame([e.merged({"count": count - 1}, true)], ctx.duplicate())
+			m.push_frame(opts[int(sel[0])]["effects"], ctx.duplicate())
+			ctx["did"] = true
+			return DONE
 		selected.append(int(sel[0]))
 		if selected.size() == count:
 			ctx.erase("_selected_modes")
 			# Frames resolve last-in first-out. Each option keeps its own targets.
 			for i in range(selected.size() - 1, -1, -1):
 				var pick: Dictionary = opts[selected[i]]
-				m.push_frame(pick.get("effects", []), ctx.duplicate())
+				var effects: Array = pick.get("effects", [])
+				if e.get("bounty_offer", false):
+					var original := {"effects": effects, "context": ctx.duplicate()}
+					effects = effects + [{"op": "_bounty_collected", "original": original}]
+				m.push_frame(effects, ctx.duplicate())
 			for index in selected:
 				m._log("Chose: %s" % opts[index].get("label", ""))
 			ctx["did"] = true
@@ -2117,6 +4269,73 @@ static func _choose_one(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	return SUSPEND
 
 
+static func _discounted_play_payment(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var card := m.card(ctx["src"])
+	var player: PlayerState = m.players[ctx["ctl"]]
+	var payment: Dictionary = e["payment"]
+	var play_options: Dictionary = e["opts"].duplicate()
+	var selected: Array = ctx.get("_choice", [])
+	if not ctx.has("_choice"):
+		var full := m.play_cost(player.index, card, e["smuggle"], play_options.merged({"quote_raw_cost": true}, true))
+		var need := 0
+		while need <= int(payment["max"]) and m.price_with_optional_payment(player.index, full, payment, need) > player.available():
+			need += 1
+		var prompts := {"resource": "Defeat ready resources to reduce the cost by 3 each",
+			"damage": "Deal 1 damage to friendly units to reduce the cost by 1 each",
+			"exploit": "Exploit friendly units to reduce the cost by 2 each"}
+		var options: Array = payment["cards"].map(func(candidate): return candidate.uid)
+		if need > int(payment["max"]):
+			return DONE
+		_ask(m, ctx, "resource" if payment["kind"] == "resource" else "target", prompts[payment["kind"]],
+			options, need, payment["max"], {"op": "optional_play_cost"})
+		return SUSPEND
+	var paid := selected.map(func(uid): return m.card(uid))
+	match payment["kind"]:
+		"resource":
+			for resource in paid:
+				m.defeat_resource(resource, player.index)
+		"damage":
+			pass
+		"exploit":
+			play_options["exploited_powers"] = paid.map(func(unit): return unit.power())
+			m.defeat_units_together(paid)
+	ctx.erase("_choice")
+	play_options["optional_payment_resolved"] = true
+	play_options["discount"] = int(play_options.get("discount", 0)) + int(payment["discount"]) * paid.size()
+	if payment["kind"] == "damage" and not paid.is_empty():
+		queue_damage(m, paid.map(func(unit): return damage_packet(unit, 1, card)), {"resolve_defeat": true},
+			[{"op": "_resume_play", "smuggle": e["smuggle"], "opts": play_options}], ctx)
+		return DONE
+	m._play_card(player.index, card, e["smuggle"], play_options)
+	return DONE
+
+
+static func _prepare_entry_abilities(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var card := m.card(ctx["src"])
+	var player: PlayerState = m.players[ctx["ctl"]]
+	var from_discard: bool = e["from_discard"]
+	var options: Array
+	if from_discard:
+		options = player.discard.filter(func(candidate): return candidate.card_type() == "unit" and candidate.cost() <= 5)
+	else:
+		options = m.all_units().filter(func(candidate): return not candidate.abilities_with("when_played").is_empty())
+	if not options.is_empty() and not ctx.has("_choice"):
+		_ask(m, ctx, "search" if from_discard else "target",
+			"Choose up to two units to put on the bottom of your deck" if from_discard else "Enter play with another unit's When Played abilities?",
+			options.map(func(candidate): return candidate.uid), 0, mini(2 if from_discard else 1, options.size()), e)
+		return SUSPEND
+	var gained: Array = []
+	for uid in ctx.get("_choice", []):
+		var selected := m.card(uid)
+		gained.append_array(selected.abilities_with("when_played"))
+		if from_discard:
+			m.put_unit_on_bottom(selected)
+	ctx.erase("_choice")
+	var options_for_play: Dictionary = e["opts"].merged({"entry_abilities": gained}, true)
+	m._play_card(player.index, card, e["smuggle"], options_for_play)
+	return DONE
+
+
 ## "Play a [trait] unit/event/card from your hand [It costs N less / enters ready /
 ## ignoring aspect penalties / give it Ambush]". The player picks an affordable
 ## card (or skips); it is played immediately as part of this ability.
@@ -2127,12 +4346,20 @@ static func _hand_play_options(e: Dictionary) -> Dictionary:
 		"ready": e.get("ready", false)}
 	if e.has("gain_kw"):
 		opts["gain_kw"] = e["gain_kw"]
+	if e.has("grant_exploit"):
+		opts["grant_exploit"] = e["grant_exploit"]
+	if e.has("damage_guard"):
+		opts["damage_guard"] = e["damage_guard"]
+	if e.get("ambush_if_credit", false):
+		opts["ambush_if_credit"] = true
 	if e.get("defeat_at_regroup", false):
 		opts["defeat_at_regroup"] = true
 	if e.has("give_experience"):
 		opts["give_experience"] = e["give_experience"]
 	if e.has("attachment_filter"):
 		opts["attachment_filter"] = e["attachment_filter"]
+	if e.has("ignore_aspect"):
+		opts["ignore_aspect"] = e["ignore_aspect"]
 	if e.get("source_zone") == "resource":
 		opts["from_resource"] = true
 		if e.get("resource_on_play", false):
@@ -2145,6 +4372,16 @@ static func _effect_play_pool(m: Match, p: int, effect: Dictionary) -> Array:
 	match effect.get("source_zone", "hand"):
 		"discard": return ps.discard
 		"hand_or_discard": return ps.hand + ps.discard + m.players[m.opp(p)].discard
+		"own_hand_or_discard": return ps.hand + ps.discard
+		"enemy_resources": return m.players[m.opp(p)].resources
+		"friendly_captives":
+			var captives: Array = []
+			for host in ps.units:
+				for uid in host.flags.get("captives", []):
+					var captive := m.card(uid)
+					if captive and captive.zone == "captured":
+						captives.append(captive)
+			return captives
 		"hand_or_resource": return ps.hand + ps.resources
 		"resource": return ps.resources
 		"deck_top": return [ps.deck[0]] if not ps.deck.is_empty() else []
@@ -2162,14 +4399,33 @@ static func has_hand_play(m: Match, p: int, effect: Dictionary, reserved_resourc
 
 
 static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
-	var p: int = ctx.get("ctl", 0)
+	var p := _effect_player(m, e.get("who", "self"), ctx)
+	if p < 0:
+		ctx["did"] = false
+		return DONE
 	if e.get("cheaper_than_returned", false):
 		var returned := m.card(ctx.get("it", 0))
 		if not returned or returned.zone != "hand":
 			return DONE
 		e = e.duplicate()
 		e["max_cost"] = returned.cost() - 1
+	if e.has("cost_above_selected_by"):
+		var selected := m.card(ctx.get("it", 0))
+		if not selected:
+			return DONE
+		e = e.merged({"max_cost": selected.cost() + int(e["cost_above_selected_by"])}, true)
+	if e.get("cap_at_group_power", false):
+		e = e.merged({"max_cost": selection_power(m, ctx.get("selected_group", []))}, true)
 	var opts := _hand_play_options(e)
+	if e.get("attach_to_source", false):
+		opts["attachment_filter"] = {"uid": ctx.get("src", 0)}
+	if e.has("discount_friendly_icons"):
+		for unit in m.players[p].units:
+			opts["discount"] += unit.aspects().count(e["discount_friendly_icons"])
+	if e.has("discount_per_majority_arena"):
+		for arena in m.rules.arenas:
+			if m.players[p].units_in(arena).size() > m.players[m.opp(p)].units_in(arena).size():
+				opts["discount"] += int(e["discount_per_majority_arena"])
 	if e.get("discount_by_leaders", false):
 		opts["discount"] = m.players[p].units.filter(func(u): return u.is_leader_unit()).size()
 	var selected: CardInst
@@ -2188,7 +4444,7 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		var modes := _hand_play_modes(m, p, selected, e, opts)
 		if modes.size() == 2:
 			ctx["_play_mode_card"] = selected.uid
-			_ask(m, ctx, "option", "Choose how to play %s" % selected.name(), [0, 1], 1, 1, e)
+			_ask(m, ctx, "option", "Choose how to play %s" % selected.name(), [0, 1], 1, 1, e, p)
 			var pilot_opts := opts.duplicate()
 			pilot_opts["piloting"] = true
 			m.pending["labels"] = ["Play as unit (%d)" % m.play_cost(p, selected, false, opts),
@@ -2196,8 +4452,12 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			return SUSPEND
 		opts["piloting"] = true in modes
 	if selected:
+		if e.get("captor_is_it", false):
+			opts["captor"] = ctx.get("it", 0)
 		if selected.zone == "resource":
 			opts["from_resource"] = true
+		if selected.zone == "captured":
+			m.unlink_captive(selected)
 		if e.has("force_discount") and selected.has_trait("force"):
 			opts["discount"] = int(e["force_discount"])
 		ctx["did"] = true
@@ -2209,7 +4469,7 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			opts["attachment_damage"] = e["attachment_damage"]
 			opts["effect_source"] = ctx.get("src", 0)
 		var left := int(e.get("count", 1)) - 1
-		if left > 0:
+		if left > 0 or e.get("repeat_optional", false):
 			var next := e.duplicate()
 			next["count"] = left
 			m.push_frame([next], ctx.duplicate())
@@ -2218,6 +4478,8 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var cands: Array = []
 	var share_with := m.card(ctx.get("it", 0)) if e.get("shares_selected_keyword", false) else null
 	for c in _effect_play_pool(m, p, e):
+		if e.get("only_revealed", false) and c.uid != ctx.get("revealed", 0):
+			continue
 		if e.get("only_selected", false) and c.uid != ctx.get("it", 0):
 			continue
 		if e.get("shares_selected_keyword", false) and (not share_with or not c.shares_keyword(share_with)):
@@ -2225,6 +4487,13 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		if not _hand_play_modes(m, p, c, e, opts).is_empty():
 			cands.append(c.uid)
 	if cands.is_empty():
+		if e.get("source_zone") == "enemy_resources" and not ctx.has("_looked_at_resources"):
+			var resources: Array = m.players[m.opp(p)].resources
+			if not resources.is_empty():
+				ctx["_looked_at_resources"] = true
+				_ask(m, ctx, "search", "Inspect enemy resources", [], 0, 0, e, p)
+				m.pending["reveal"] = resources.map(func(resource): return resource.uid)
+				return SUSPEND
 		if e.get("source_zone") == "deck_top" and not ctx.has("_looked_at_deck"):
 			var deck: Array = m.players[p].deck
 			if not deck.is_empty():
@@ -2240,7 +4509,9 @@ static func _play_from_hand(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"resource": "Choose a card from your resources to play",
 		"deck_top": "Look at the top card of your deck. You may play it for free.",
 	}.get(e.get("source_zone", "hand"), "Choose a card to play")
-	_ask(m, ctx, "hand", _label(ctx, e) + "\n" + prompt, cands, 0 if e.get("optional", false) else 1, 1, e)
+	_ask(m, ctx, "hand", _label(ctx, e) + "\n" + prompt, cands, 0 if e.get("optional", false) else 1, 1, e, p)
+	if e.get("source_zone") == "enemy_resources":
+		m.pending["reveal"] = m.players[m.opp(p)].resources.map(func(resource): return resource.uid)
 	return SUSPEND
 
 
@@ -2262,6 +4533,122 @@ static func _name_enemy_trait(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	_ask(m, ctx, "option", "Name a trait", range(choices.size()), 1, 1, e)
 	m.pending["labels"] = choices.map(func(name): return name.capitalize())
 	return SUSPEND
+
+
+static func _take_enemy_resource(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var controller: int = ctx["ctl"]
+	var source := m.card(ctx.get("src", 0))
+	if ctx.has("_choice"):
+		var resource := m.card(ctx["_choice"][0])
+		ctx.erase("_choice")
+		ctx["did"] = m.change_resource_controller(resource, controller)
+		if ctx["did"] and e.get("until_source_leaves", false) and source:
+			m.link_control_to_source(resource, source)
+		return DONE
+	var options: Array = m.players[m.opp(controller)].resources.map(func(resource): return resource.uid)
+	if options.is_empty():
+		ctx["did"] = false
+		return DONE
+	_ask(m, ctx, "resource", "Choose an enemy resource to take", options, 1, 1, e)
+	m.pending["hidden_cards"] = true
+	return SUSPEND
+
+
+static func _transfer_upgrade(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var controller: int = ctx["ctl"]
+	var source := m.card(ctx.get("src", 0))
+	var selected := m.card(ctx.get("_upgrade_to_transfer", 0))
+	if selected and ctx.has("_choice"):
+		var choice: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		ctx.erase("_upgrade_to_transfer")
+		var destination := m.card(choice[0]) if not choice.is_empty() else null
+		if not destination:
+			ctx["did"] = false
+			return DONE
+		m.pay(controller, int(e.get("payment", 0)))
+		if selected.in_play():
+			var was_leader := selected.is_leader_unit()
+			m._defeat_attached_upgrades(selected)
+			m._rescue_captives(selected)
+			selected.damage = 0
+			selected.mods.clear()
+			m._note_unit_departure(selected.controller, was_leader)
+			m.release_linked_control(selected)
+		elif selected.attached_to:
+			m.detach_upgrade(selected)
+		m.attach_upgrade(selected, destination, {"ctl": controller if e.get("take_control", false) else selected.controller, "moved": true})
+		if e.get("take_host_control", false) and m.take_control(destination, controller):
+			m.link_control_to_source(destination, selected)
+		ctx["did"] = true
+		return DONE
+	if ctx.has("_choice"):
+		var choices: Array = ctx["_choice"]
+		ctx.erase("_choice")
+		if choices.is_empty():
+			ctx["did"] = false
+			return DONE
+		selected = m.card(choices[0])
+	if e.get("move_source", false):
+		selected = source
+		if not selected or not selected.in_play() or m.players[controller].available() < m.payment_cost(controller, int(e.get("payment", 0))):
+			ctx["did"] = false
+			return DONE
+	if selected:
+		var hosts := _transfer_upgrade_hosts(m, selected, source, controller, e)
+		if hosts.is_empty():
+			ctx["did"] = false
+			return DONE
+		ctx["_upgrade_to_transfer"] = selected.uid
+		_ask(m, ctx, "target", "Choose a new host for %s" % selected.name(), hosts.map(func(host): return host.uid),
+			0 if e.get("move_source", false) and e.get("optional", false) else 1, 1, e)
+		return SUSPEND
+	var options: Array = []
+	for upgrade in m.by_uid.values():
+		var host: CardInst = upgrade.attached_to
+		if (not host or not host.in_play()) and not (e.get("allow_unit", false) and upgrade.in_play()):
+			continue
+		if e.get("source_host", false) and host != source:
+			continue
+		if e.get("friendly_host", false) and (not host or host.controller != controller):
+			continue
+		if e.get("friendly_upgrade", false) and upgrade.controller != controller:
+			continue
+		if e.get("exclude_pilot", false) and upgrade.is_pilot_upgrade():
+			continue
+		if e.get("pilot", false) and not upgrade.data.has("pilot"):
+			continue
+		if e.get("token", false) and not upgrade.is_token:
+			continue
+		if upgrade.cost() > int(e.get("max_cost", 9999)):
+			continue
+		if not _transfer_upgrade_hosts(m, upgrade, source, controller, e).is_empty():
+			options.append(upgrade.uid)
+	if options.is_empty():
+		ctx["did"] = false
+		return DONE
+	_ask(m, ctx, "target", "Choose a card to attach", options, 0 if e.get("optional", false) else 1, 1, e)
+	return SUSPEND
+
+
+static func _transfer_upgrade_hosts(m: Match, up: CardInst, source: CardInst, controller: int, effect: Dictionary) -> Array:
+	var host := up.attached_to
+	var recipient: int = controller if effect.get("take_control", false) else up.controller
+	var piloting: bool = up.is_pilot_upgrade() or effect.get("pilot", false)
+	if effect.get("enemy_pilot_destination", false) or effect.get("either_pilot_destination", false):
+		return m.all_units().filter(func(candidate):
+			return (candidate != up and candidate.has_trait("vehicle")
+				and (effect.get("either_pilot_destination", false) or candidate.controller != controller)
+				and not candidate.upgrades.any(func(existing): return existing.has_trait("pilot"))
+				and (not effect.has("destination_traits") or effect["destination_traits"].any(func(trait_name): return candidate.has_trait(trait_name)))))
+	return upgrade_targets(m, recipient, up, piloting).filter(func(candidate):
+		return (candidate != up
+			and (not effect.get("different", false) or candidate != host)
+			and (not effect.get("source_destination", false) or candidate == source)
+			and (not effect.get("target_vehicle", false) or candidate.has_trait("vehicle"))
+			and (not effect.get("friendly_destination", false) or candidate.controller == controller)
+			and (not effect.get("same_host_controller", false) or candidate.controller == host.controller)
+			and candidate.name().to_lower() == effect.get("destination_name", candidate.name().to_lower())))
 
 
 static func _transfer_attacked_upgrade(m: Match, e: Dictionary, ctx: Dictionary) -> int:
@@ -2286,23 +4673,50 @@ static func _transfer_attacked_upgrade(m: Match, e: Dictionary, ctx: Dictionary)
 
 static func _return_resources(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	var defeat: bool = e["op"] == "defeat_owned_resource"
-	var player: int = ctx["ctl"]
+	var player := _effect_player(m, e.get("who", "self"), ctx)
 	if ctx.has("_choice"):
+		var count := 0
 		for uid in ctx["_choice"]:
 			var card := m.card(uid)
 			if defeat:
 				m.defeat_resource(card, player)
 			else:
 				m.return_to_hand(card)
+				count += 1
 		ctx.erase("_choice")
+		ctx["returned_resources"] = count
+		ctx["did"] = count > 0
 		return DONE
 	var resources: Array = m.players[player].resources
 	if defeat:
 		resources = resources.filter(func(card): return card.owner == player)
 	if resources.is_empty():
+		ctx["did"] = false
 		return DONE
-	_ask(m, ctx, "resource", "Choose a resource to defeat" if defeat else "Choose up to two resources to return",
-		resources.map(func(card): return card.uid), 1 if defeat else 0, 1 if defeat else mini(2, resources.size()), e)
+	var maximum := resources.size() if e.get("all", false) else mini(2, resources.size())
+	_ask(m, ctx, "resource", "Choose a resource to defeat" if defeat else "Choose resources to return to hand",
+		resources.map(func(card): return card.uid), 1 if defeat else 0, 1 if defeat else maximum, e, player)
+	return SUSPEND
+
+
+static func _defeat_friendly_credits(m: Match, e: Dictionary, ctx: Dictionary) -> int:
+	var player: int = ctx["ctl"]
+	var ps: PlayerState = m.players[player]
+	if ctx.has("_choice"):
+		var count := int(ctx["_choice"][0])
+		ctx.erase("_choice")
+		ps.credits -= count
+		ctx["did"] = count > 0
+		ctx["defeated_credits"] = count
+		if count > 0:
+			m.events.append({"t": "credits", "p": player, "n": -count})
+		return DONE
+	if ps.credits <= 0:
+		ctx["did"] = false
+		return DONE
+	var amounts := range(mini(ps.credits, 1) if not e.get("any", false) else ps.credits, -1, -1)
+	_ask(m, ctx, "option", "How many Credits to defeat?", amounts, 1, 1, e)
+	m.pending["labels"] = amounts.map(func(count): return "Defeat %d" % count if count > 0 else "Skip")
 	return SUSPEND
 
 
@@ -2388,7 +4802,7 @@ static func _cocky_reveal(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			return SUSPEND
 	var unit := m.card(ctx.get("it", 0))
 	if unit and unit.in_play() and total <= 7:
-		m.deal_damage(unit, total, m.card(ctx["src"]))
+		queue_damage(m, [damage_packet(unit, total, m.card(ctx["src"]))], {}, [], ctx)
 	for revealed in seen:
 		deck.erase(revealed)
 	m._shuffle(seen)
@@ -2432,8 +4846,12 @@ static func _guess_top_cost(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 static func _hand_play_modes(m: Match, p: int, card: CardInst, e: Dictionary, opts: Dictionary) -> Array:
 	var modes: Array = []
 	var smuggle: bool = e.get("smuggle", false)
-	if card == null or card.has_constant("first_action_only"):
+	if card == null or card.has_constant("first_action_only") or m.card_play_prohibited(p, card):
 		return modes
+	if e.get("share_only_friendly_unit_trait", false):
+		var units: Array = m.players[p].units
+		if units.size() != 1 or not units[0].traits().any(card.has_trait):
+			return modes
 	if e.has("name") and card.name().to_lower() != e["name"]:
 		return modes
 	if e.has("trait") and not card.has_trait(e["trait"]):
@@ -2479,7 +4897,7 @@ static func _hand_play_modes(m: Match, p: int, card: CardInst, e: Dictionary, op
 		play_opts["piloting"] = piloting
 		if e.has("force_discount") and card.has_trait("force"):
 			play_opts["discount"] = int(e["force_discount"])
-		if m.play_cost(p, card, smuggle, play_opts) + int(opts.get("reserved_resources", 0)) <= m.players[p].available():
+		if m.minimum_play_cost(p, card, smuggle, play_opts) + int(opts.get("reserved_resources", 0)) <= m.players[p].available():
 			modes.append(piloting)
 	return modes
 
@@ -2487,7 +4905,7 @@ static func _hand_play_modes(m: Match, p: int, card: CardInst, e: Dictionary, op
 
 ## Extra Action costs ("Action [Exhaust, defeat a friendly unit]: ..."):
 ## returns {"ok": can it be paid now, "ops": effects that pay it}.
-static func extra_cost(m: Match, p: int, src: CardInst, other: String) -> Dictionary:
+static func extra_cost(m: Match, p: int, src: CardInst, other: String, source_exhausts := false) -> Dictionary:
 	var o := other.to_lower().strip_edges()
 	var ps: PlayerState = m.players[p]
 	var friendly := {"s": "choose", "kind": "unit", "side": "friendly"}
@@ -2497,7 +4915,7 @@ static func extra_cost(m: Match, p: int, src: CardInst, other: String) -> Dictio
 	if o == "exhaust a friendly unit":
 		var t := friendly.duplicate()
 		t["ready"] = true
-		t["other"] = true
+		t["other"] = source_exhausts
 		return {"ok": not candidates(m, t, ctx).is_empty(), "ops": [{"op": "exhaust", "t": t}]}
 	if o == "ready an exhausted enemy unit":
 		var target := {"s": "choose", "kind": "unit", "side": "enemy", "exhausted": true}
@@ -2508,18 +4926,27 @@ static func extra_cost(m: Match, p: int, src: CardInst, other: String) -> Dictio
 		return {"ok": not candidates(m, t2, ctx).is_empty(), "ops": [{"op": "defeat", "t": t2}]}
 	if o == "defeat a friendly token":
 		return {"ok": not _friendly_tokens(m, p).is_empty(), "ops": [{"op": "_defeat_friendly_token"}]}
+	if o == "defeat a friendly credit token":
+		return {"ok": ps.credits > 0, "ops": [{"op": "_pay_credit_cost"}]}
 	if o == "defeat a friendly upgrade":
 		var t := {"s": "choose", "kind": "upgrade", "side": "friendly"}
 		return {"ok": not candidates(m, t, ctx).is_empty(), "ops": [{"op": "defeat", "t": t}]}
 	if o == "discard a unit from your hand":
 		return {"ok": ps.hand.any(func(c): return c.card_type() == "unit"),
 			"ops": [{"op": "discard", "n": 1, "unit_only": true}]}
+	if o == "discard 2 cards from your hand":
+		return {"ok": ps.hand.size() >= 2, "ops": [{"op": "discard", "n": 2}]}
 	if o == "defeat a friendly resource":
-		return {"ok": ps.resources.size() > 1, "ops": [{"op": "_defeat_resource"}]}
+		return {"ok": not ps.resources.is_empty(), "ops": [{"op": "_choose_defeat_resource"}]}
 	if o == "discard a card from your hand":
 		return {"ok": not ps.hand.is_empty(), "ops": [{"op": "discard", "n": 1, "who": "self"}]}
 	if o == "defeat this upgrade":
 		return {"ok": src.zone == "upgrade", "ops": [{"op": "defeat", "t": {"s": "self"}}]}
+	if o == "defeat this unit":
+		return {"ok": src.in_play() and src.card_type() == "unit", "ops": [{"op": "defeat", "t": {"s": "self"}}]}
+	if o == "defeat a heroic resolve on this unit":
+		var target := {"s": "choose", "kind": "upgrade", "name": "heroic resolve", "attached_to_source": true}
+		return {"ok": not candidates(m, target, ctx).is_empty(), "ops": [{"op": "defeat", "t": target}]}
 	var mc := RegEx.create_from_string("^discard a card that costs (\\d+) or more from your hand$").search(o)
 	if mc:
 		var need := int(mc.get_string(1))
@@ -2564,21 +4991,44 @@ static func _split_unit_damage(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var uid := int(selected[0])
 			assigned[uid] = int(assigned.get(uid, 0)) + 1
 	var heals: bool = e.get("heal", false)
-	var options := candidates(m, {"kind": "unit"}, ctx).filter(func(c):
+	var token: String = e.get("token", "")
+	var dealer := m.card(ctx.get("it", 0) if e.get("dealer_is_it", false) else ctx.get("src", 0))
+	var options := candidates(m, e.get("target", {"kind": "unit"}), ctx).filter(func(c):
 		return not heals or c.damage > int(assigned.get(c.uid, 0))).map(func(c): return c.uid)
-	var remaining := int(e["n"])
+	var remaining := dealer.power() if e.get("dealer_is_it", false) and dealer else int(e.get("n", 0))
+	if e.get("amount_from_power", false):
+		remaining = int(ctx.get("lki_power", dealer.power() if dealer else 0))
+	if e.get("amount_from_discard", false):
+		remaining = int(ctx.get("discarded_cost", 0))
+	if e.has("n_if") and condition(m, e["n_if"], ctx):
+		remaining = int(e["alternate_n"])
 	for uid in assigned:
 		remaining -= int(assigned[uid])
 	if finished or remaining <= 0 or options.is_empty():
+		ctx["allocated_amount"] = 0
+		if heals:
+			ctx["healed_amount"] = 0
+		var packets: Array = []
 		for uid in assigned:
+			ctx["allocated_amount"] += int(assigned[uid])
 			if heals:
-				m.heal(m.card(uid), assigned[uid])
+				ctx["healed_amount"] += m.heal(m.card(uid), assigned[uid])
+			elif not token.is_empty():
+				for _index in int(assigned[uid]):
+					m.attach_token(m.card(uid), token, false, ctx["ctl"])
+				m.notify_upgrades_attached(m.card(uid))
 			else:
-				m.deal_damage(m.card(uid), assigned[uid], m.card(ctx["src"]))
+				packets.append(damage_packet(m.card(uid), assigned[uid], dealer))
 		ctx.erase("_split_damage")
+		queue_damage(m, packets, {}, [], ctx)
 		return DONE
 	ctx["_split_damage"] = assigned
-	_ask(m, ctx, "damage_assignment", "%s · %d left" % ["Choose damage to heal" if heals else "Assign damage to units", remaining], options, 0, 1, {"op": "heal" if heals else "damage"})
+	var require_selection: bool = e.get("required", false) or (e.get("all_if_started", false) and not assigned.is_empty())
+	var prompt := "Choose damage to heal" if heals else "Assign damage to units"
+	if not token.is_empty():
+		prompt = "Assign %s tokens" % token.capitalize()
+	_ask(m, ctx, "damage_assignment", "%s · %d left" % [prompt, remaining], options,
+		1 if require_selection else 0, 1, {"op": token if not token.is_empty() else ("heal" if heals else "damage")})
 	m.pending["assigned"] = assigned.duplicate()
 	return SUSPEND
 
@@ -2587,8 +5037,15 @@ static func _enemy_effect_immune(c: CardInst, ctl: int, op: String) -> bool:
 		return true
 	if c.controller == ctl:
 		return false
+	if op in ["defeat", "bounce"] and c.zone == "upgrade" and c.attached_to:
+		var host := c.attached_to
+		if c.controller == host.controller and host.has_constant("protect_sole_friendly_upgrade"):
+			if host.upgrades.filter(func(upgrade): return upgrade.controller == host.controller).size() == 1:
+				return true
 	if op == "exhaust":
-		return c.has_constant("enemy_exhaust_immune")
+		return c.has_constant("enemy_exhaust_immune") or c._continuous("enemy_exhaust_immunity") > 0
+	if op == "bounce" and c._continuous("enemy_bounce_immunity") > 0:
+		return true
 	if op == "capture":
 		return c.has_constant("enemy_removal_immune") or c.has_constant("enemy_capture_immune")
 	return c.has_constant("enemy_removal_immune") or c.has_constant("enemy_defeat_bounce_immune") \

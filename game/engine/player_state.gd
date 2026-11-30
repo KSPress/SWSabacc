@@ -1,5 +1,7 @@
 class_name PlayerState
 extends RefCounted
+var free_copies := {}
+var next_exploit: Array[Dictionary] = []
 
 var index := 0
 var display_name := "Player"
@@ -17,6 +19,8 @@ var out_of_round := false      # claimed initiative / a claimable token this rou
 var turn_done := false         # BURST turn mode
 var force_token := false
 var credits := 0
+var credit_payment_priority := 0
+var preferred_droid_payments: Array = []
 var played_for_cost: Array[Dictionary] = []
 var next_play_discounts: Array[Dictionary] = []
 var next_unit_modifiers: Array[Dictionary] = []
@@ -31,7 +35,15 @@ var hero_skin := ""
 
 ## Ready resources plus Credit tokens (each Credit can be defeated to pay 1).
 func available() -> int:
-	return ready_resources() + credits
+	var game: Match = base.battle.get_ref() if base and base.battle else null
+	return ready_resources() + spendable_credits() + (game.payment_droids(index).size() if game else 0)
+
+
+func spendable_credits() -> int:
+	if credits <= 0:
+		return 0
+	var game: Match = base.battle.get_ref() if base and base.battle else null
+	return credits if game == null or game.can_use_credits(index) else 0
 
 
 func ready_resources() -> int:
@@ -66,6 +78,9 @@ func aspect_pool() -> Array:
 		out.append_array(commander.aspects())
 	if base and base != leader:
 		out.append_array(base.aspects())
+	for unit in units:
+		if not unit.is_leader() and unit.has_constant("provides_aspects"):
+			out.append_array(unit.aspects())
 	return out
 
 

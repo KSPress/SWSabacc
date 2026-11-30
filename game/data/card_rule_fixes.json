@@ -1099,26 +1099,10 @@
             "t": {
               "s": "choose",
               "kind": "unit",
-              "side": "any",
               "nonleader": true,
               "arena": "ground",
+              "printed_arena_in_one_lane": true,
               "opt": true
-            },
-            "optional": true
-          }
-        ],
-        "text": "When Defeated: You may choose a non-leader ground unit. Its owner puts it on the top or bottom of their deck."
-      },
-      {
-        "trigger": "when_defeated",
-        "effects": [
-          {
-            "op": "select",
-            "t": {
-              "s": "choose",
-              "kind": "unit",
-              "nonleader": true,
-              "arena": "ground"
             },
             "optional": true
           },
@@ -1297,11 +1281,6 @@
         "granted": true
       }
     ],
-    "implemented": "full",
-    "unparsed": []
-  },
-  "SEC_068": {
-    "abilities": [],
     "implemented": "full",
     "unparsed": []
   },
@@ -1633,7 +1612,7 @@
         "text": "This unit enters play ready."
       },
       {
-        "trigger": "regroup_start",
+        "trigger": "regroup_ready",
         "effects": [
           {
             "op": "choose_one",
@@ -1667,11 +1646,6 @@
         "text": "When you ready cards during the regroup phase: Either pay 1 or return this unit to her owner's hand."
       }
     ],
-    "implemented": "full",
-    "unparsed": []
-  },
-  "SOR_197": {
-    "abilities": [],
     "implemented": "full",
     "unparsed": []
   },

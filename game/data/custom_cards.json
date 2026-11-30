@@ -53,8 +53,9 @@
               "t": {
                 "s": "choose",
                 "kind": "unit",
-                "side": "enemy",
-                "arena": "space"
+                "side": "any",
+                "arena": "space",
+                "printed_arena_in_one_lane": true
               }
             }
           ]

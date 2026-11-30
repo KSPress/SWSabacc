@@ -334,6 +334,7 @@ class LeaderView extends Control:
 			queue_redraw()
 	var pilot_actionable := false
 	var _tex: Texture2D
+	var _art_face := -1
 	var _t := 0.0
 	var _press_t := -1.0
 	var _press_position := Vector2.ZERO
@@ -350,13 +351,18 @@ class LeaderView extends Control:
 	func set_leader(l: CardInst) -> void:
 		inst = l
 		visible = l != null
-		if l == null:
-			return
-		var t := Art.request(l.data.get("art", l.id), func(tx): _tex = tx; queue_redraw())
-		if t:
-			_tex = t
+		_art_face = -1
+		refresh()
 
 	func refresh() -> void:
+		if inst and _art_face != inst.leader_face:
+			_art_face = inst.leader_face
+			var face := _art_face
+			var leader := inst
+			_tex = Art.request(leader.data.get("art", leader.id), func(texture):
+				if leader == inst and face == _art_face:
+					_tex = texture
+					queue_redraw(), face == 1)
 		queue_redraw()
 
 	func _process(dt: float) -> void:

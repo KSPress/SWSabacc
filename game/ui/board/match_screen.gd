@@ -502,7 +502,9 @@ func _act(a: Dictionary) -> void:
 	if busy or not m.can_act(HUMAN):
 		return
 	_clear_selection()
-	if m.do_action(a):
+	var payer: PlayerState = m.players[HUMAN]
+	if m.do_action(a.merged({"payment_choices": {"credits": payer.credit_payment_priority,
+		"droids": payer.preferred_droid_payments.duplicate()}})):
 		_step()
 
 
@@ -1128,18 +1130,17 @@ func _on_token_pressed(tok: UnitToken) -> void:
 	if _selected and tok.inst.controller != HUMAN:
 		_try_attack(_selected, tok.inst.uid)
 		return
-	if tok.inst.controller == HUMAN:
-		var attacks := _legal_for(tok.inst.uid, "attack")
-		var abilities := _legal_for(tok.inst.uid, "ability")
-		if tok.inst.is_commander():
-			for upgrade in tok.inst.upgrades:
-				abilities.append_array(_legal_for(upgrade.uid, "ability"))
-		if abilities.size() > 0:
-			_unit_menu(tok, attacks.size() > 0, abilities)
-			return
-		if attacks.size() > 0:
-			_select_attacker(tok)
-			return
+	var attacks := _legal_for(tok.inst.uid, "attack")
+	var abilities := _legal_for(tok.inst.uid, "ability")
+	if tok.inst.is_commander() and tok.inst.controller == HUMAN:
+		for upgrade in tok.inst.upgrades:
+			abilities.append_array(_legal_for(upgrade.uid, "ability"))
+	if not abilities.is_empty():
+		_unit_menu(tok, not attacks.is_empty(), abilities)
+		return
+	if not attacks.is_empty():
+		_select_attacker(tok)
+		return
 	InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
 
 
@@ -1362,13 +1363,27 @@ func _on_resources_pressed(h: SideHud) -> void:
 	if h.player_idx != HUMAN:
 		return
 	var opts: Array = []
+	var payer: PlayerState = m.players[HUMAN]
+	if m.can_act(HUMAN):
+		if payer.spendable_credits() > 0:
+			opts.append(["Use ready resources before Credits", {"payment_credits": 0}])
+		for amount in range(1, payer.spendable_credits() + 1):
+			opts.append(["Spend up to %d Credit%s first%s" % [amount, "s" if amount != 1 else "",
+				" (selected)" if amount == payer.credit_payment_priority else ""], {"payment_credits": amount}])
+		for droid in m.payment_droids(HUMAN):
+			var selected: bool = droid.uid in payer.preferred_droid_payments
+			opts.append(["%s %s for resource payments" % ["Deselect" if selected else "Select", droid.name()], {"payment_droid": droid.uid}])
 	for a in m.legal_actions(HUMAN):
 		if a["a"] == "smuggle":
 			var c := m.card(a["uid"])
 			opts.append(["Smuggle %s (%d)" % [c.name(), m.play_cost(HUMAN, c, true)], a])
 		elif a["a"] == "play" and m.card(a["uid"]).zone == "discard":
 			var c := m.card(a["uid"])
-			opts.append(["Play %s from discard (%d)" % [c.name(), m.play_cost(HUMAN, c)], a])
+			opts.append(["Play %s from discard (%d)" % [c.name(), m.play_cost(HUMAN, c, false, m.discard_play_options(HUMAN, c))], a])
+		elif a["a"] == "ability" and m.card(a["uid"]).zone == "discard":
+			var c := m.card(a["uid"])
+			var ability: Dictionary = c.abilities_with("action")[int(a["idx"])]
+			opts.append(["%s · %s" % [c.name(), ability["text"]], a])
 	if opts.is_empty():
 		Fx.float_text(fx_layer, h.res_view.get_global_rect().get_center(), "%d ready / %d resources" % [m.players[HUMAN].ready_resources(), m.players[HUMAN].resources.size()], Sabacc.C_COST, 22)
 		return
@@ -1423,6 +1438,14 @@ func _popup_menu(anchor: Rect2, opts: Array) -> void:
 				_select_attacker(tokens[act["select"]])
 			elif act.has("retreat"):
 				_confirm_retreat()
+			elif act.has("payment_credits"):
+				m.players[HUMAN].credit_payment_priority = act["payment_credits"]
+			elif act.has("payment_droid"):
+				var preferences: Array = m.players[HUMAN].preferred_droid_payments
+				if act["payment_droid"] in preferences:
+					preferences.erase(act["payment_droid"])
+				else:
+					preferences.append(act["payment_droid"])
 			else:
 				_act(act))
 		v.add_child(b)
@@ -1469,11 +1492,19 @@ func _show_pending() -> void:
 func _highlight_options() -> void:
 	var pd := m.pending
 	var hostile: bool = pd.get("hostile", false)
+	var effect: Dictionary = pd.get("effect", {})
+	var prompt: String = pd.get("prompt", "Choose a target")
+	if effect.has("combined_hp"):
+		prompt += " · %d/%d remaining HP" % [Effects.selection_hp(m, _target_sel), int(effect["combined_hp"])]
+	if effect.has("combined_cost"):
+		prompt += " · %d/%d combined cost" % [Effects.selection_cost(m, _target_sel), int(effect["combined_cost"])]
+	prompt_label.text = prompt
+	prompt_confirm.disabled = _target_sel.size() < int(pd["min"])
 	for uid in tokens:
 		var tk: UnitToken = tokens[uid]
 		if uid in _target_sel:
 			tk.highlight = UnitToken.Hi.SELECTED
-		elif uid in pd["options"]:
+		elif uid in pd["options"] and Effects.selection_allowed(m, _target_sel + [uid], effect):
 			tk.highlight = UnitToken.Hi.HOSTILE_TARGET if hostile else UnitToken.Hi.TARGET
 		else:
 			tk.highlight = UnitToken.Hi.NONE
@@ -1486,11 +1517,12 @@ func _toggle_target(uid: int) -> void:
 	if not (uid in pd["options"]):
 		return
 	if int(pd["max"]) == 1:
-		_submit_targets([uid])
+		if Effects.selection_allowed(m, [uid], pd.get("effect", {})):
+			_submit_targets([uid])
 		return
 	if uid in _target_sel:
 		_target_sel.erase(uid)
-	elif _target_sel.size() < int(pd["max"]):
+	elif _target_sel.size() < int(pd["max"]) and Effects.selection_allowed(m, _target_sel + [uid], pd.get("effect", {})):
 		_target_sel.append(uid)
 	_highlight_options()
 

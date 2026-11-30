@@ -1113,6 +1113,11 @@ func battle_config(key: String, human: bool) -> Dictionary:
 	var human_is_defender := human and defender == int(state["player"])
 	var players := [defender_spec, attacker_spec] if human_is_defender else [attacker_spec, defender_spec]
 	players[0]["ai"] = not human
+	return {"rules": battle_rules(orbit), "players": players, "seed": int(battle["seed"]),
+		"first": 1 if human_is_defender else 0, "track_roster_losses": true, "objective": {"type": "conquest"}}
+
+
+static func battle_rules(orbit: bool) -> RuleSet:
 	var rules := RuleSet.new()
 	rules.name = "conquest"
 	rules.aspect_penalties = false
@@ -1122,8 +1127,7 @@ func battle_config(key: String, human: bool) -> Dictionary:
 	rules.deck_out_damage = 2
 	if orbit:
 		rules.arenas = ["space"]
-	return {"rules": rules, "players": players, "seed": int(battle["seed"]),
-		"first": 1 if human_is_defender else 0, "track_roster_losses": true, "objective": {"type": "conquest"}}
+	return rules
 
 
 func _battle_side(faction: int, cards: Array, task: Dictionary, local_hp: int, orbit: bool) -> Dictionary:

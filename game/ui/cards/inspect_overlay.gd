@@ -78,7 +78,7 @@ static func open(host: Node, id: String, from_rect := Rect2(), p_inst: CardInst 
 	var overlay := InspectOverlay.new()
 	overlay._id = id
 	overlay._inst = p_inst
-	overlay._back = p_inst != null and p_inst.deployed
+	overlay._back = p_inst != null and (p_inst.deployed or p_inst.leader_face == 1)
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	host.add_child(layer)
@@ -201,7 +201,7 @@ func _inspect_attachment(index: int) -> void:
 	_attachment_picker.select(index)
 	_inst = _stack[_stack_index]
 	_id = _inst.id
-	_back = _inst.deployed
+	_back = _inst.deployed or _inst.leader_face == 1
 	_heading.text = _inst.name().to_upper()
 	_heading.add_theme_color_override("font_color", _accent())
 	_flip_button.visible = _can_flip()
@@ -230,7 +230,7 @@ func _layout_attachment_previews(view: Vector2, shown: Vector2) -> void:
 		var preview := _carousel_previews[slot]
 		preview.visible = _stack.size() > 2 or direction == 1
 		var art_id: String = card.data.get("art", card.id)
-		var back := card.deployed
+		var back := card.deployed or card.leader_face == 1
 		var art_key := art_id + str(back)
 		if preview.get_meta("art_key", "") != art_key:
 			preview.set_meta("art_key", art_key)

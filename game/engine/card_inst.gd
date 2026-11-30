@@ -5,7 +5,17 @@ extends RefCounted
 
 var uid := 0
 var id := ""
-var data: Dictionary = {}
+var _printed_data: Dictionary = {}
+var _copied_form: Dictionary = {}
+var _copied_entry := -1
+var _entering_copied_form := false
+var data: Dictionary:
+	get:
+		if _entering_copied_form or (in_play() and entry_serial == _copied_entry):
+			return _copied_form
+		return _printed_data
+	set(value):
+		_printed_data = value
 var owner := 0
 var controller := 0
 var zone := "deck"          # deck hand discard resource ground space base leader upgrade removed
@@ -23,6 +33,7 @@ var attached_to: CardInst:
 	set(value):
 		_attached_to = weakref(value) if value != null else null
 var deployed := false       # leader is on its unit side
+var leader_face := 0
 var epic_used := false
 var entered_phase := -1     # phase serial when it entered play (Hidden)
 var entry_serial := 0
@@ -32,6 +43,7 @@ var ability_uses: Dictionary = {}
 var is_token := false
 var battle: WeakRef
 var _calculating_auras := {}
+var _querying_traits := false
 
 
 func _init(p_uid := 0, p_id := "", p_data := {}, p_owner := 0) -> void:
@@ -45,7 +57,7 @@ func _init(p_uid := 0, p_id := "", p_data := {}, p_owner := 0) -> void:
 
 
 func card_type() -> String:
-	if is_pilot_upgrade():
+	if zone == "upgrade":
 		return "upgrade"
 	if deployed:
 		return "unit"
@@ -62,10 +74,15 @@ func is_pilot_upgrade() -> bool:
 
 
 func upgrade_abilities() -> Array:
+	var match_state: Match = battle.get_ref() if battle else null
+	if match_state and match_state.card_name_blanked(self):
+		return []
 	return data["pilot"]["abilities"] if is_pilot_upgrade() else data.get("abilities", [])
 
 
 func name() -> String:
+	if data.has("leader_faces"):
+		return data["leader_faces"][leader_face]["name"]
 	return data.get("name", id)
 
 
@@ -90,11 +107,28 @@ func is_leader_unit() -> bool:
 	if not in_play():
 		return false
 	return is_leader() or upgrades.any(func(up):
-		return up.is_leader() and up.data.get("pilot", {}).get("makes_leader", false))
+		return (up.is_leader() and up.data.get("pilot", {}).get("makes_leader", false)) or up.upgrade_abilities().any(
+			func(ability): return ability.get("makes_leader", false)))
 
 
 func in_play() -> bool:
 	return zone == "ground" or zone == "space"
+
+
+func prepare_copy(source: CardInst) -> void:
+	_copied_form = source.data.duplicate(true)
+	_copied_form["type"] = "unit"
+	_copied_form["unique"] = false
+	var copied_traits: Array = _copied_form.get("traits", [])
+	if not "clone" in copied_traits:
+		copied_traits.append("clone")
+	_copied_form["traits"] = copied_traits
+	_copied_entry = entry_serial + 1
+	_entering_copied_form = true
+
+
+func finish_copy_entry() -> void:
+	_entering_copied_form = false
 
 
 func arena() -> String:
@@ -102,6 +136,10 @@ func arena() -> String:
 		return zone
 	if zone == "upgrade" and attached_to:
 		return attached_to.arena()
+	return printed_arena()
+
+
+func printed_arena() -> String:
 	if deployed or is_leader():
 		return data.get("leader_unit", {}).get("arena", "ground")
 	var a = data.get("arena")
@@ -114,6 +152,11 @@ func unique() -> bool:
 
 func traits() -> Array:
 	var printed: Array = data.get("traits", [])
+	if data.has("leader_faces"):
+		printed = data["leader_faces"][leader_face]["traits"]
+	if _querying_traits:
+		return printed
+	_querying_traits = true
 	var match_game: Match = battle.get_ref() if battle else null
 	var removed: Array = []
 	if match_game:
@@ -121,17 +164,34 @@ func traits() -> Array:
 		for trait_name in suppressed:
 			if suppressed[trait_name] == match_game.phase_serial:
 				removed.append(trait_name)
-	if upgrades.is_empty() and removed.is_empty():
-		return printed
+	for modifier in mods:
+		if modifier.has("lose_trait") and modifier_active(modifier):
+			removed.append(modifier["lose_trait"])
+	var leader_trait: bool = is_leader() and match_game != null and match_game.players[controller].units.any(
+		func(unit): return unit != self and unit.has_constant("mandalorian_leaders"))
 	var result := printed.duplicate()
+	if leader_trait and not "mandalorian" in result:
+		result.append("mandalorian")
+	if match_game and data.get("abilities", []).any(func(ability): return ability.get("flag") == "borrow_leader_traits") and has_constant("borrow_leader_traits"):
+		for leader in match_game.players[controller if in_play() else owner].leaders():
+			if leader == self:
+				continue
+			for trait_name in leader.traits():
+				if trait_name != "force" and trait_name not in result:
+					result.append(trait_name)
 	for upgrade in upgrades:
 		for ability in upgrade.upgrade_abilities():
-			if ability.get("trigger") != "attached_traits" or upgrades.size() < int(ability.get("host_requires", {}).get("upgrades_min", 0)):
+			if ability.get("trigger") not in ["attached_traits", "attached_blank"] or upgrades.size() < int(ability.get("host_requires", {}).get("upgrades_min", 0)):
 				continue
 			if ability.has("add_trait") and not ability["add_trait"] in result:
 				result.append(ability["add_trait"])
 			if ability.has("remove_trait"):
 				removed.append(ability["remove_trait"])
+	if match_game and "creature" in result and "underworld" not in result and card_type() == "unit":
+		var participant := controller if in_play() else owner
+		if match_game.players[participant].units.any(func(unit): return unit.has_constant("underworld_creatures")):
+			result.append("underworld")
+	_querying_traits = false
 	return result.filter(func(name_of_trait): return not name_of_trait in removed) if not removed.is_empty() else result
 
 
@@ -171,22 +231,30 @@ func can_ready() -> bool:
 
 
 func aspects() -> Array:
+	if data.has("leader_faces"):
+		return data["leader_faces"][leader_face]["aspects"]
 	return data["pilot"]["aspects"] if is_pilot_upgrade() else data.get("aspects", [])
 
 
 func printed_power() -> int:
+	if _printed_stats_are_seven():
+		return 7
 	for upgrade in upgrades:
 		for ability in upgrade.upgrade_abilities():
 			if ability.get("trigger") == "printed_stats" and ability.has("power"):
 				return int(ability["power"])
 	if is_pilot_upgrade():
 		return int(data["pilot"]["power"])
+	if zone == "upgrade" and data.has("upgrade_form"):
+		return int(data["upgrade_form"]["power"])
 	if deployed:
 		return int(data.get("leader_unit", {}).get("power", 2 if is_commander() else 0))
 	return int(data.get("power", 0))
 
 
 func printed_hp() -> int:
+	if _printed_stats_are_seven():
+		return 7
 	for modifier in mods:
 		if modifier.has("printed_hp") and modifier_active(modifier):
 			return int(modifier["printed_hp"])
@@ -196,19 +264,36 @@ func printed_hp() -> int:
 				return int(ability["hp"])
 	if is_pilot_upgrade():
 		return int(data["pilot"]["hp"])
+	if zone == "upgrade" and data.has("upgrade_form"):
+		return int(data["upgrade_form"]["hp"])
 	if deployed:
 		return int(data.get("leader_unit", {}).get("hp", 0))
 	return int(data.get("hp", 0))
 
 
+func _printed_stats_are_seven() -> bool:
+	if not in_play() or not battle:
+		return false
+	var match_game: Match = battle.get_ref()
+	if not match_game:
+		return false
+	var friendly: Array = match_game.players[controller].units
+	return friendly.size() >= 7 and friendly.any(func(unit): return unit.has_constant("printed_seven"))
+
+
 ## Own abilities plus those granted by attached upgrades.
 func abilities() -> Array:
 	var out: Array = []
-	if mods.any(func(modifier): return modifier.get("blank_abilities", false)):
+	if abilities_blanked():
 		return out
-	var src: Array = data.get("leader_unit", {}).get("abilities", []) if deployed else data.get("abilities", [])
+	var src: Array = data.get("leader_unit", {}).get("abilities", []) if deployed or leader_face == 1 else data.get("abilities", [])
 	if is_pilot_upgrade():
 		src = upgrade_abilities()
+	if leader_abilities_suppressed():
+		return src.filter(func(ability): return ability.get("epic", false))
+	var attackers_override := replacement_attack_abilities()
+	if not attackers_override.is_empty():
+		return attackers_override
 	for a in src:
 		if not a.get("granted", false):
 			out.append(a)
@@ -232,8 +317,22 @@ func abilities() -> Array:
 func abilities_with(trigger: String) -> Array:
 	var out: Array = []
 	for a in abilities():
-		if a.get("trigger", "") == trigger:
+		if a.get("trigger", "") == trigger and (not a.get("requires_exhausted", false) or exhausted):
+			if a.has("requires_arena") and zone != a["requires_arena"]:
+				continue
+			if a.get("requires_initiative", false):
+				var match_game: Match = battle.get_ref() if battle else null
+				if not match_game or match_game.initiative != controller:
+					continue
 			out.append(a)
+	if trigger == "when_defeated" and in_play() and not abilities_blanked():
+		var match_state: Match = battle.get_ref() if battle else null
+		if match_state:
+			out.append_array(match_state.granted_defeat_abilities(self))
+	if trigger == "action" and in_play() and not abilities_blanked():
+		var match_state: Match = battle.get_ref() if battle else null
+		if match_state:
+			out.append_array(match_state.granted_unit_actions())
 	return out
 
 
@@ -247,7 +346,16 @@ func _printed_keywords() -> Array:
 
 ## Sum of keyword values (Raid 2 + Raid 1 = 3). Returns 0 when absent, 1 for valueless keywords.
 func kw(k: String) -> int:
-	if mods.any(func(modifier): return modifier.get("blank_abilities", false)):
+	if leader_abilities_suppressed() or not replacement_attack_abilities().is_empty():
+		return 0
+	if k == "overwhelm" and battle:
+		var game: Match = battle.get_ref()
+		if game and game.attack.get("a") == uid:
+			var defender := game.card(game.attack.get("power_defender", game.attack.get("t", 0)))
+			if defender and defender.has_constant("remove_attacker_overwhelm"):
+				return 0
+	var raid := k == "raid"
+	if abilities_blanked(k):
 		return 0
 	if k in ["raid", "restore"] and mods.any(func(modifier): return modifier.get("swap_raid_restore", false)):
 		k = "restore" if k == "raid" else "raid"
@@ -255,7 +363,7 @@ func kw(k: String) -> int:
 	if match_game and in_play() and match_game.keyword_suppressed(self, k):
 		return 0
 	for m in mods:
-		if m.get("lose_kw", "") == k:
+		if m.get("lose_kw", "") == k or m.get("suppress_keywords", false):
 			return 0
 	var total := 0
 	var found := false
@@ -281,10 +389,59 @@ func kw(k: String) -> int:
 			total += int(m.get("v", 1))
 	if found and total <= 0:
 		total = 1
+	if raid and total > 0:
+		total *= 1 << _continuous("raid_doubles")
 	return total
 
 
+func abilities_blanked(keyword := "") -> bool:
+	var match_state: Match = battle.get_ref() if battle else null
+	if match_state and match_state.card_name_blanked(self):
+		return true
+	if match_state and is_token and name() == "Advantage" and attached_to:
+		if match_state.players[attached_to.controller].units.any(func(unit): return unit.has_constant("suppress_friendly_advantage")):
+			return true
+	if mods.any(func(modifier): return modifier.get("blank_abilities", false)):
+		return true
+	for upgrade in upgrades:
+		for ability in upgrade.upgrade_abilities():
+			if ability.get("trigger") == "attached_blank" and (keyword.is_empty() or keyword != ability.get("except_keyword", "")):
+				return true
+	return false
+
+
+func leader_abilities_suppressed() -> bool:
+	if not is_leader() or not battle:
+		return false
+	var game: Match = battle.get_ref()
+	return game != null and game.all_units().any(func(unit):
+		return not unit.is_leader() and unit.has_constant("suppress_leader_abilities"))
+
+
+func replacement_attack_abilities() -> Array:
+	var result: Array = []
+	if not battle or upgrades.is_empty():
+		return result
+	var game: Match = battle.get_ref()
+	if game == null or game.attack.get("a") != uid:
+		return result
+	for upgrade in upgrades:
+		for rule in upgrade.upgrade_abilities():
+			if rule.get("replaces_attacker_abilities", false):
+				result.append(rule.merged({"grant_source": upgrade.uid}))
+	return result
+
+
+func grant_modifier(modifier: Dictionary) -> void:
+	if not leader_abilities_suppressed():
+		mods.append(modifier)
+
+
 func has_kw(k: String) -> bool:
+	if k == "smuggle" and zone == "resource" and battle:
+		var game: Match = battle.get_ref()
+		if game and game.grants_smuggle(controller):
+			return true
 	return kw(k) > 0
 
 
@@ -327,7 +484,7 @@ func power(attacking := false) -> int:
 		p += kw("raid")
 		var game: Match = battle.get_ref() if battle else null
 		if game and game.attack.get("a") == uid:
-			var defender := game.card(game.attack.get("t", 0))
+			var defender := game.card(game.attack.get("power_defender", game.attack.get("t", 0)))
 			if defender:
 				p += _attack_power_modifier(defender, game.attack.get("base_attack", defender.zone == "base"))
 	return maxi(p, 0)
@@ -356,7 +513,8 @@ func max_hp() -> int:
 		if u.data.get("name", "") != "Shield":
 			h += u.printed_hp()
 	for m in mods:
-		h += int(m.get("h", 0))
+		if modifier_active(m):
+			h += int(m.get("h", 0))
 	return h
 
 

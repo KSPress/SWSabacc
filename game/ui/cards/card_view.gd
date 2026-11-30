@@ -85,7 +85,7 @@ func set_card(id: String, p_inst: CardInst = null) -> void:
 
 func is_landscape() -> bool:
 	var t: String = data.get("type", "")
-	return (t == "leader" and not show_back_side) or t == "base"
+	return (t == "leader" and (not show_back_side or data.has("leader_faces"))) or t == "base"
 
 
 func base_size() -> Vector2:

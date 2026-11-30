@@ -50,7 +50,7 @@ static func act(m: Match) -> Dictionary:
 		if s > best_s:
 			best_s = s
 			best = a
-	if best_s < 0.6:
+	if best_s < 0.6 and {"a": "pass"} in acts:
 		best = {"a": "pass"}
 		var claim_s := 0.0
 		for a in acts:
@@ -90,7 +90,7 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 			return 2.5 + int(data["power"]) * 0.8 + int(data["hp"]) * 0.65
 		"play", "smuggle", "play_alt":
 			var c := m.card(a["uid"])
-			var cost := m.play_cost(p, c, a["a"] == "smuggle")
+			var cost := m.play_cost(p, c, a["a"] == "smuggle", m.discard_play_options(p, c))
 			var s := 2.0 + (0.0 if a["a"] == "play_alt" else cost * 0.9)
 			match c.card_type():
 				"unit":
@@ -161,6 +161,12 @@ static func choose(m: Match) -> Array:
 	var pd := m.pending
 	var p: int = pd["player"]
 	var opts: Array = pd["options"]
+	if pd.get("effect", {}).get("op") == "optional_play_cost":
+		var ordered := opts.duplicate()
+		ordered.sort_custom(func(left, right): return unit_value(m.card(left)) < unit_value(m.card(right)))
+		var payment := ordered.slice(0, pd["min"])
+		m.submit_choice(payment)
+		return payment
 	var mn: int = pd["min"]
 	var mx: int = pd["max"]
 	var sel: Array = []
@@ -195,7 +201,7 @@ static func choose(m: Match) -> Array:
 			var src := m.card(pd.get("src", 0))
 			var mine: bool = src == null or src.controller == p
 			for i in opts:
-				if i >= opt_list.size():
+				if i < 0 or i >= opt_list.size():
 					continue
 				var v := 0.0
 				for ef in opt_list[i].get("effects", []):
@@ -224,23 +230,29 @@ static func choose(m: Match) -> Array:
 		"search":
 			var ranked := opts.duplicate()
 			ranked.sort_custom(func(a, b): return m.card(a).cost() > m.card(b).cost())
-			var remaining: int = pd.get("effect", {}).get("combined_cost", 9999)
 			for uid in ranked:
 				if sel.size() >= mx:
 					break
-				var cost := m.card(uid).cost()
-				if cost <= remaining:
+				if Effects.selection_allowed(m, sel + [uid], pd.get("effect", {})):
 					sel.append(uid)
-					remaining -= cost
 		"disclose":
 			var required: Array = pd["effect"].get("aspects", [])
-			sel = opts.slice(0, 1) if required.is_empty() else opts.duplicate()
-			if not required.is_empty():
+			var any_aspect: bool = pd["effect"].get("any_aspect", false)
+			sel = opts.slice(0, 1) if required.is_empty() or any_aspect else opts.duplicate()
+			if not required.is_empty() and not any_aspect:
 				for uid in opts:
 					var without_card := sel.duplicate()
 					without_card.erase(uid)
 					if Effects.covers_aspects(m, without_card, required):
 						sel = without_card
+		"name_card":
+			var labels: Array = pd["labels"]
+			var visible: Array = pd.get("reveal", []).map(func(uid): return m.card(uid))
+			visible.append_array(m.players[m.opp(p)].units)
+			visible.append_array(m.players[m.opp(p)].discard)
+			var suggestion := visible.filter(func(card): return card != null and card.name() in labels)
+			if not suggestion.is_empty():
+				sel = [opts[labels.find(suggestion[0].name())]]
 		"disclosure_reveal":
 			pass
 		"ready_resources":
@@ -254,7 +266,8 @@ static func choose(m: Match) -> Array:
 			ranked3.sort_custom(func(a, b): return m.card(a).cost() < m.card(b).cost())
 			if pd.get("player", p) != p:
 				ranked3.reverse()
-			sel = ranked3.slice(0, mn)
+			var discard_count := mx if pd.get("effect", {}).get("require_full_count", false) else mn
+			sel = ranked3.slice(0, discard_count)
 		_:
 			sel = _choose_targets(m, pd)
 	sel = sel.slice(0, mx)
@@ -296,6 +309,8 @@ static func _choose_targets(m: Match, pd: Dictionary) -> Array:
 	var scored: Array = []
 	for uid in pd["options"]:
 		var c := m.card(uid)
+		if not c:
+			continue
 		var s := 0.0
 		var mine := c.controller == p
 		if c.is_base():
@@ -326,5 +341,7 @@ static func _choose_targets(m: Match, pd: Dictionary) -> Array:
 			break
 		if pair[0] <= 0.0 and out.size() >= int(pd["min"]):
 			break
+		if not Effects.selection_allowed(m, out + [pair[1]], e):
+			continue
 		out.append(pair[1])
 	return out

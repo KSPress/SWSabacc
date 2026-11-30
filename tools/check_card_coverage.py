@@ -18,8 +18,12 @@ def main():
     parser.add_argument("--require-full", action="store_true")
     args = parser.parse_args()
     source = json.loads((ROOT / "game/ip/data/cards.json").read_text(encoding="utf-8"))["cards"]
+    # CardLibrary applies these replacements before handing cards to the rules engine.
+    fixes_path = ROOT / "game/data/card_rule_fixes.json"
+    fixes = json.loads(fixes_path.read_text(encoding="utf-8")) if fixes_path.is_file() else {}
     rows = []
     for identity, card in sorted(source.items()):
+        card = {**card, **fixes.get(identity, {})}
         missing = list(card.get("unparsed", []))
         unsupported = sorted({entry["k"] for face in [card, card.get("leader_unit", {})]
                               for entry in face.get("keywords", [])

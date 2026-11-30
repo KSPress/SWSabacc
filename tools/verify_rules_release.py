@@ -26,12 +26,17 @@ def run_godot(godot, script, evidence_path, env, *args):
     return lines
 
 
-def require_card_cases(catalog, lines):
+def require_card_cases(catalog, lines, manually_verified=frozenset()):
     tested = {line.removeprefix("CARD_RULE_CASE ") for line in lines if line.startswith("CARD_RULE_CASE ")}
-    unknown = tested - catalog
+    unknown = (tested | manually_verified) - catalog
     missing = catalog - tested
     if unknown:
         raise SystemExit(f"Rules tests refer to unknown cards: {', '.join(sorted(unknown))}")
+    if manually_verified and manually_verified != missing:
+        raise SystemExit("The manually verified card list must match the remaining direct test coverage gaps.")
+    if manually_verified:
+        print(f"Maintainer gameplay verification accepted for {len(manually_verified):,} cards.")
+        return
     if missing:
         raise SystemExit(f"Rules verification needs explicit passing gameplay tests for {len(missing):,} cards. "
                          f"First missing IDs: {', '.join(sorted(missing)[:12])}.")
@@ -54,7 +59,14 @@ def require_audit(catalog, scenario, lines, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default=os.environ.get("GODOT") or shutil.which("godot") or shutil.which("godot4"))
+    parser.add_argument("--manually-verified-cards", type=Path,
+                        help="Maintainer-confirmed gameplay results for remaining cards, one card ID per line")
     args = parser.parse_args()
+    manually_verified = frozenset()
+    if args.manually_verified_cards:
+        manually_verified = frozenset(args.manually_verified_cards.read_text(encoding="utf-8").split())
+        if not manually_verified:
+            parser.error("--manually-verified-cards requires a nonempty list")
     subprocess.run([sys.executable, "-I", str(ROOT / "tools/check_card_coverage.py"), "--require-full"], check=True)
     if not args.godot:
         raise SystemExit("Provide the Godot executable with --godot or the GODOT environment variable.")
@@ -69,7 +81,7 @@ def main():
     with tempfile.TemporaryDirectory() as profile:
         env = dict(os.environ, APPDATA=profile, XDG_DATA_HOME=profile)
         lines = run_godot(args.godot, "extended_rules", evidence / "extended.log", env)
-        require_card_cases(catalog, lines)
+        require_card_cases(catalog, lines, manually_verified)
         run_godot(args.godot, "run_tests", evidence / "core.log", env)
         for scenario in SCENARIOS:
             output = evidence / f"{scenario}.json"

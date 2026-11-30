@@ -52,9 +52,13 @@ func _build() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
-	if kind == "option":
+	if kind == "name_card":
+		_build_card_name_picker(v)
+	elif kind == "option":
 		var src := m.card(pending.get("src", 0))
-		if src:
+		if pending.has("reveal"):
+			_add_cards(v, pending["reveal"], false)
+		elif src:
 			_add_cards(v, [src.uid], false)
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 10)
@@ -121,7 +125,43 @@ func _fit() -> void:
 			card.scale = card.home_scale
 
 
+func _build_card_name_picker(container: VBoxContainer) -> void:
+	if not pending.get("reveal", []).is_empty():
+		_add_cards(container, pending["reveal"], false)
+	var search := LineEdit.new()
+	search.placeholder_text = "Search card names"
+	search.custom_minimum_size.y = 44
+	container.add_child(search)
+	var results := ItemList.new()
+	results.custom_minimum_size.y = 144
+	results.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	container.add_child(results)
+	var choose := SabaccButton.make("Name card", SabaccButton.Style.PRIMARY)
+	container.add_child(choose)
+	var labels: Array = pending["labels"]
+	var refresh := func(query: String):
+		results.clear()
+		for i in labels.size():
+			if query.is_empty() or str(labels[i]).containsn(query):
+				results.add_item(labels[i])
+				results.set_item_metadata(results.item_count - 1, pending["options"][i])
+		choose.disabled = results.item_count == 0
+		if results.item_count > 0:
+			results.select(0)
+	var submit_name := func():
+		var selected := results.get_selected_items()
+		if not selected.is_empty():
+			_submit([results.get_item_metadata(selected[0])])
+	search.text_changed.connect(refresh)
+	search.text_submitted.connect(func(_query): submit_name.call())
+	choose.pressed.connect(submit_name)
+	results.item_activated.connect(func(_index): submit_name.call())
+	refresh.call("")
+
+
 func _title_for(kind: String) -> String:
+	if kind == "name_card":
+		return "Name a card"
 	if kind == "disclose":
 		return "Disclose aspects"
 	if kind == "disclosure_reveal":
@@ -240,14 +280,20 @@ func _update() -> void:
 	var mn := int(pending["min"])
 	var mx := int(pending["max"])
 	_confirm.disabled = _sel.size() < mn or _sel.size() > mx
-	if pending["kind"] == "disclose" and not _sel.is_empty():
+	if pending["kind"] == "disclose" and not pending["effect"].get("any_aspect", false) and not _sel.is_empty():
 		_confirm.disabled = not Effects.covers_aspects(m, _sel, pending["effect"].get("aspects", []))
 	_count.text = ("Select %d" % mn if mn == mx else "Select %d–%d" % [mn, mx]) + "   (%d chosen)" % _sel.size()
 	var budget: int = pending.get("effect", {}).get("combined_cost", -1)
+	var hp_budget: int = pending.get("effect", {}).get("combined_hp", -1)
+	var power_budget: int = pending.get("effect", {}).get("combined_power", -1)
+	_confirm.disabled = _confirm.disabled or not Effects.selection_allowed(m, _sel, pending.get("effect", {}))
 	if budget >= 0:
 		var total := Effects.selection_cost(m, _sel)
-		_confirm.disabled = _confirm.disabled or total > budget
 		_count.text += " · %d/%d combined cost" % [total, budget]
+	if hp_budget >= 0:
+		_count.text += " · %d/%d remaining HP" % [Effects.selection_hp(m, _sel), hp_budget]
+	if power_budget >= 0:
+		_count.text += " · %d/%d combined power" % [Effects.selection_power(m, _sel), power_budget]
 	if mx == 0:
 		_count.hide()
 		_confirm.text = "Continue"

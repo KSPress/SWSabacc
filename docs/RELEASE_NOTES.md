@@ -1,5 +1,6 @@
 SWU Sabacc 8.0
 
+- Updated card rules across the catalog, including pilot leaders, indirect damage, and effects that use the discard pile.
 - Galactic Conquest shows the player's faction emblem and a numeric balance with the credit symbol.
 - Hold a factory to preview its production catalog. Hold a Sabacc card to inspect its printed rules before purchase.
 - Facilities complete after one minute of campaign time. Construction progress carries through saves.

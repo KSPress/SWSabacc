@@ -9,12 +9,19 @@ extends SceneTree
 ## For each card it records: script errors (attributed via "AUDIT <id>" markers
 ## in the log), stalls (choices that never resolve), illegal states, and for
 ## automated abilities whether the game state actually changed ("no-op").
-## godot --headless --path game --script res://tests/card_audit.gd -- <out.json> [id-filter] [dense|duel|pressured]
+## godot --headless --path game --script res://tests/card_audit.gd -- <out.json> [id-filter] [scenario] [mode]
+## The printed scenario asserts specific outcomes and reports unsupported
+## rules as unverified. The other scenarios exercise a broader set of legal actions.
+
+const MODES := ["legacy", "premier", "quick_traditional", "quick_one_lane", "quick_ground", "quick_space",
+	"campaign_ground", "campaign_space", "campaign_dual", "spotlight", "conquest", "conquest_orbit"]
+const PrintedModeCases = preload("res://tests/mode_printed_card_rules.gd")
 
 var lib := CardLibrary.new()
 var results: Dictionary = {}
 var filler := "SOR_095"   # Battlefield Marine
 var scenario := "dense"
+var mode := "legacy"
 
 
 func _init() -> void:
@@ -22,8 +29,13 @@ func _init() -> void:
 	var out: String = args[0] if args.size() > 0 else "user://card_audit.json"
 	var filters := Array(args[1].split(",", false)) if args.size() > 1 else []
 	scenario = args[2] if args.size() > 2 else "dense"
-	if scenario not in ["dense", "duel", "pressured"]:
+	mode = args[3] if args.size() > 3 else "legacy"
+	if scenario not in ["dense", "duel", "pressured", "printed"]:
 		push_error("Unknown audit scenario: " + scenario)
+		quit(2)
+		return
+	if mode not in MODES:
+		push_error("Unknown audit mode: " + mode)
 		quit(2)
 		return
 	lib.load_file("res://ip/data/cards.json")
@@ -31,6 +43,8 @@ func _init() -> void:
 	var ids: Array = lib.cards.keys()
 	ids.sort()
 	var n := 0
+	var failures := 0
+	var printed := PrintedModeCases.new()
 	for id in ids:
 		if not filters.is_empty() and not filters.any(func(prefix): return str(id).begins_with(prefix)):
 			continue
@@ -38,23 +52,27 @@ func _init() -> void:
 		var t: String = c.get("type", "")
 		print("AUDIT ", id)
 		var r: Dictionary
-		match t:
-			"leader":
-				r = audit_leader(id)
-			"base":
-				r = audit_base(id)
-			"token_unit", "token_upgrade", "force_token", "credit_token":
-				r = audit_token(id, t)
-			_:
-				r = audit_card(id)
-		if c.has("pilot"):
+		if scenario == "printed":
+			r = printed.verify(self, id, c)
+			if not r.has("issues"):
+				r["issues"] = ["printed fixture did not produce a result"]
+			if not r["issues"].is_empty():
+				failures += 1
+		else:
+			r = audit_entry(id, t)
+		if scenario != "printed" and c.has("pilot") and not (t == "leader" and mode.begins_with("conquest")):
 			var pilot := audit_pilot(id, t == "leader")
 			r["steps"].append_array(pilot["steps"])
 			r["issues"].append_array(pilot["issues"])
 			r["optional_declined"] = r.get("optional_declined", 0) + pilot.get("optional_declined", 0)
+			if pilot.has("excluded"):
+				r["pilot_excluded"] = pilot["excluded"]
+		elif scenario != "printed" and c.has("pilot"):
+			r["pilot_excluded"] = "Conquest starts with the leader already deployed as commander"
 		r["type"] = t
 		r["implemented"] = c.get("implemented", "")
 		r["scenario"] = scenario
+		r["mode"] = mode
 		results[id] = r
 		n += 1
 	print("AUDIT_END ", n)
@@ -64,7 +82,37 @@ func _init() -> void:
 		quit(2)
 		return
 	f.store_string(JSON.stringify(results))
-	quit()
+	quit(1 if failures > 0 else 0)
+
+
+func audit_entry(id: String, kind: String) -> Dictionary:
+	match kind:
+		"leader":
+			return audit_commander(id) if mode.begins_with("conquest") else audit_leader(id)
+		"base":
+			if mode.begins_with("conquest"):
+				return {"steps": [], "issues": [], "excluded": "Commanders replace printed bases"}
+			return audit_base(id)
+		"token_unit", "token_upgrade", "force_token", "credit_token":
+			return audit_token(id, kind)
+		_:
+			return audit_card(id)
+
+
+func rules_for_mode() -> RuleSet:
+	if mode.begins_with("quick_"):
+		return RuleSet.quick_mode(mode.trim_prefix("quick_"))
+	if mode.begins_with("campaign_"):
+		var rules := RuleSet.campaign()
+		rules.arenas = ["ground", "space"] if mode == "campaign_dual" else [mode.trim_prefix("campaign_")]
+		rules.base_hp_override = 0
+		return rules
+	if mode.begins_with("conquest"):
+		return ConquestRun.battle_rules(mode == "conquest_orbit")
+	var rules := RuleSet.premier()
+	if mode == "legacy":
+		rules.aspect_penalties = false
+	return rules
 
 
 func new_match(leader := "SEC_015", base := "HMW_019", seed_v := 1) -> Match:
@@ -73,11 +121,16 @@ func new_match(leader := "SEC_015", base := "HMW_019", seed_v := 1) -> Match:
 	var pool := [filler, "SOR_237", "ASH_121", "SOR_070", "HMW_128", "SOR_172"]
 	for i in 30:
 		deck.append(pool[i % pool.size()])
-	var rules := RuleSet.premier()
-	rules.aspect_penalties = false
-	m.setup(lib, {"seed": seed_v + ["dense", "duel", "pressured"].find(scenario) * 997, "rules": rules, "first": 0, "players": [
+	var rules := rules_for_mode()
+	var config := {"seed": seed_v + ["dense", "duel", "pressured"].find(scenario) * 997, "rules": rules, "first": 0, "players": [
 		{"leader": leader, "base": base, "deck": deck, "ai": true},
-		{"leader": "SOR_017", "base": "HMW_028", "deck": deck.duplicate(), "ai": true}]})
+		{"leader": "SOR_017", "base": "HMW_028", "deck": deck.duplicate(), "ai": true}]}
+	if mode.begins_with("conquest"):
+		for player in config["players"]:
+			player["command_hp"] = 30
+		config["objective"] = {"type": "conquest"}
+		config["track_roster_losses"] = true
+	m.setup(lib, config)
 	resolve(m)
 	return m
 
@@ -116,13 +169,20 @@ func stage(m: Match) -> void:
 			field = ["SOR_237", "HMW_128", "ASH_121", "ASH_173"]
 		for id in field:
 			var u := m._new_inst(id, p)
-			m._put_in_play(u, u.arena(), false)
+			if mode == "legacy" or m.arena_for(u) in m.rules.arenas:
+				m._put_in_play(u, u.arena(), false)
+		if mode != "legacy" and scenario == "duel":
+			for id in ["SOR_049", "ASH_173"]:
+				var specialized := m._new_inst(id, p)
+				if m.arena_for(specialized) in m.rules.arenas:
+					m._put_in_play(specialized, specialized.arena(), false)
 		if scenario == "duel":
 			continue
 		var hurt := m._new_inst("SOR_046", p)   # damaged + shielded + exhausted
-		m._put_in_play(hurt, hurt.arena(), true)
-		hurt.damage = 2
-		m.attach_token(hurt, "shield")
+		if mode == "legacy" or m.arena_for(hurt) in m.rules.arenas:
+			m._put_in_play(hurt, hurt.arena(), true)
+			hurt.damage = 2
+			m.attach_token(hurt, "shield")
 		var tok := m.create_unit_token(p, "battle_droid")
 		if tok:
 			tok.exhausted = false
@@ -193,7 +253,8 @@ func sane(m: Match) -> String:
 					return "%s listed in %s but zone=%s" % [card.id, zone, card.zone]
 				if card.damage < 0:
 					return "negative damage"
-		for host in ps.units + [ps.base]:
+		var hosts: Array = ps.units if ps.base in ps.units else ps.units + [ps.base]
+		for host in hosts:
 			for upgrade in host.upgrades:
 				if upgrade.zone != "upgrade" or upgrade.attached_to != host or seen.has(upgrade.uid) or attached.has(upgrade.uid):
 					return "%s has inconsistent attachment state" % upgrade.id
@@ -221,6 +282,9 @@ func audit_pilot(id: String, leader: bool) -> Dictionary:
 	var action := {"a": "deploy_pilot" if leader else "pilot", "uid": pilot.uid}
 	var hosts := Effects.upgrade_targets(m, 0, pilot, true)
 	if action not in m.legal_actions(0) or hosts.is_empty():
+		if mode != "legacy" and hosts.is_empty():
+			result["excluded"] = "No eligible pilot host in the staged arena"
+			return result
 		result["issues"].append("Pilot action unavailable")
 		return result
 	# The duel deliberately declines optional prompts elsewhere. Here the
@@ -280,6 +344,9 @@ func audit_token(id: String, type: String) -> Dictionary:
 	var token := m._new_inst(id, 0)
 	match type:
 		"token_unit":
+			if mode != "legacy" and m.arena_for(token) not in m.rules.arenas:
+				result["excluded"] = "Token arena unavailable"
+				return result
 			m._put_in_play(token, token.arena(), false)
 			var targets := m.attack_targets(token)
 			if not targets.is_empty():
@@ -339,7 +406,12 @@ func audit_card(id: String) -> Dictionary:
 	var t := c.card_type()
 	# --- play it
 	if t == "unit" and not (m.arena_for(c) in m.rules.arenas):
-		r["issues"].append("unit arena not in rules")
+		if mode == "legacy":
+			r["issues"].append("unit arena not in rules")
+		else:
+			r["excluded"] = "Unit arena unavailable"
+			if m.legal_actions(0).any(func(action): return action["a"] == "play" and action["uid"] == c.uid):
+				r["issues"].append("unit can enter an unavailable arena")
 		return r
 	var legal := false
 	for a in m.legal_actions(0):
@@ -433,6 +505,9 @@ func audit_leader(id: String) -> Dictionary:
 		if a["a"] == "deploy":
 			dep = true
 	if not dep:
+		if mode != "legacy" and m.arena_for(l) not in m.rules.arenas:
+			r["excluded"] = "Leader unit arena unavailable"
+			return r
 		if int(l.data.get("leader_unit", {}).get("hp", 0)) == 0:
 			r["steps"].append("no unit side (flips between leader sides)")
 			return r
@@ -472,11 +547,44 @@ func audit_leader(id: String) -> Dictionary:
 	return r
 
 
+func audit_commander(id: String) -> Dictionary:
+	var r := {"steps": [], "issues": []}
+	var m := new_match(id)
+	var commander: CardInst = m.players[0].leader
+	if commander != m.players[0].base or not commander.in_play() or commander.command_hp != 30:
+		r["issues"].append("leader did not enter as the 30 HP commander")
+		return r
+	r["steps"].append("entered as commander")
+	stage(m)
+	if not audit_actions(m, commander, r, "Commander"):
+		return r
+	commander.exhausted = false
+	m.active = 0
+	var targets := m.attack_targets(commander)
+	if not targets.is_empty():
+		if not m.do_action({"a": "attack", "uid": commander.uid, "target": targets[0]}) or not resolve(m, 60, r):
+			r["issues"].append("stuck after commander attack")
+			return r
+		r["steps"].append("commander attacked")
+	var problem := sane(m)
+	if not problem.is_empty():
+		r["issues"].append(problem)
+	return r
+
+
 func audit_base(id: String) -> Dictionary:
 	var r := {"steps": [], "issues": []}
 	var staged := new_match("SEC_015", id)
 	stage(staged)
 	audit_actions(staged, staged.players[0].base, r, "Base")
+	if mode != "legacy":
+		var active_base: CardInst = staged.players[0].base
+		var expected := staged.rules.base_hp_override if staged.rules.base_hp_override > 0 else active_base.printed_hp()
+		if expected != active_base.max_hp():
+			r["issues"].append("base HP differs from the format's setup rule")
+		else:
+			r["steps"].append("base HP verified")
+		return r
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id + scenario)
 	var m := Match.new()
