@@ -15,8 +15,10 @@ var _setup: VBoxContainer
 var _faction_buttons: Array[Button] = []
 var _map_buttons: Array[Button] = []
 var _leader_name: Label
-var _leader_art: TextureRect
-var _leader_picker: OptionButton
+var _starter_card: CenterContainer
+var _leader_picker: Button
+var _leader_choices: VBoxContainer
+var _shown_starter := ""
 var _fleet_picker: OptionButton
 var _scout: Button
 var _status: Label
@@ -24,7 +26,6 @@ var _treasury: HBoxContainer
 var _notice_busy := false
 var _world_info: Label
 var _report: Label
-var _orders: Button
 var _production: Button
 var _battle: Button
 var _fleet_deck: Button
@@ -36,14 +37,16 @@ var _commands: VBoxContainer
 var _command_grid: GridContainer
 var _overlay_layout_queued := false
 var _planet_view: Control
+var _attack_alert: ModalPanel
+var _menu: ModalPanel
 
 
 func build() -> void:
-	set_header("Galactic Conquest", "play")
+	set_header("Galactic Conquest", "")
 	_account_credit.hide()
-	var saves := SabaccButton.make("Save / Load", SabaccButton.Style.GHOST)
-	saves.pressed.connect(_show_saves)
-	header.add_child(saves)
+	var menu := SabaccButton.make("Menu", SabaccButton.Style.GHOST)
+	menu.pressed.connect(_show_menu)
+	header.add_child(menu)
 	bg.set_location("space")
 	Conquest.restore()
 	_root.add_theme_constant_override("separation", 9)
@@ -51,6 +54,11 @@ func build() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(_root)
 	Conquest.changed.connect(_refresh)
+	Progression.changed.connect(func():
+		if is_instance_valid(_setup):
+			_update_setup()
+			if _leader_choices.visible:
+				_show_starter_variants())
 	if Conquest.run:
 		_show_galaxy()
 	else:
@@ -58,10 +66,54 @@ func build() -> void:
 
 
 func request_screen_back() -> bool:
+	if Conquest.run and not Conquest.run.incoming_attack().is_empty():
+		return true
+	_show_menu()
+	return true
+
+
+func _leave_conquest() -> void:
 	if Conquest.run:
 		Conquest.persist()
 	Router.go("play", {"selected": 2})
-	return true
+
+
+func _show_menu() -> void:
+	if is_instance_valid(_menu):
+		return
+	var modal := _conquest_modal(460)
+	_menu = modal
+	modal.add_to_group("conquest_pause")
+	modal.text("Galactic Conquest", 28)
+	var actions := [
+		["Save / Load", _show_saves],
+		["Options", func():
+			if Conquest.run:
+				Conquest.persist()
+			Router.go("settings", {"return_to": "conquest"})],
+		["New game", _confirm_new if Conquest.run else _show_setup],
+		["Concede conquest", _confirm_concede],
+		["Return to game modes", _leave_conquest],
+	]
+	for entry in actions:
+		var button := _button(modal.box, entry[0], func():
+			modal.close()
+			entry[1].call())
+		button.disabled = entry[0] == "Concede conquest" and (not Conquest.run or Conquest.run.state["status"] != "active")
+	modal.add_action(SabaccButton.make("Close", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
+
+
+func _confirm_concede() -> void:
+	var modal := _conquest_modal(470)
+	modal.add_to_group("conquest_pause")
+	modal.text("Concede this conquest?", 26)
+	modal.text("This ends the current campaign. Named save slots remain available.", 19)
+	var concede := SabaccButton.make("Concede conquest", SabaccButton.Style.EMPIRE)
+	modal.add_action(concede).pressed.connect(func():
+		if Conquest.run and Conquest.run.concede():
+			Conquest.persist()
+		modal.close())
+	modal.add_action(SabaccButton.make("Cancel", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
 
 
 func relayout(in_portrait: bool, rect: Rect2) -> void:
@@ -124,6 +176,7 @@ func _clear() -> void:
 	_toolbar = null
 	_setup = null
 	_status = null
+	_shown_starter = ""
 
 
 func _show_setup() -> void:
@@ -139,6 +192,7 @@ func _show_setup() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
 	_setup = VBoxContainer.new()
+	_setup.add_to_group("conquest_pause")
 	_setup.add_theme_constant_override("separation", 16)
 	center.add_child(_setup)
 	_setup.add_child(UIKit.title("Choose your faction", 31, Sabacc.C_TEXT))
@@ -159,20 +213,23 @@ func _show_setup() -> void:
 			_update_setup())
 		choices.add_child(button)
 		_faction_buttons.append(button)
-	_leader_art = TextureRect.new()
-	_leader_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_leader_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_leader_art.custom_minimum_size.y = 165
-	_setup.add_child(_leader_art)
+	_starter_card = CenterContainer.new()
+	_setup.add_child(_starter_card)
 	_leader_name = UIKit.label("", 21, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_setup.add_child(_leader_name)
-	_leader_picker = OptionButton.new()
-	_leader_picker.fit_to_longest_item = false
+	_leader_picker = SabaccButton.make("Commander variants ▾", SabaccButton.Style.GHOST)
 	_leader_picker.custom_minimum_size.y = 46
-	_leader_picker.item_selected.connect(func(index: int):
-		_starter = _leader_picker.get_item_metadata(index)
-		_update_setup())
+	_leader_picker.toggle_mode = true
+	_leader_picker.toggled.connect(func(open: bool):
+		_leader_choices.visible = open
+		_leader_picker.text = "Commander variants ▴" if open else "Commander variants ▾"
+		if open:
+			_show_starter_variants())
 	_setup.add_child(_leader_picker)
+	_leader_choices = VBoxContainer.new()
+	_leader_choices.clip_contents = true
+	_leader_choices.hide()
+	_setup.add_child(_leader_choices)
 	_setup.add_child(UIKit.title("Galaxy size", 24, Sabacc.C_TEXT))
 	var sizes := HBoxContainer.new()
 	_setup.add_child(sizes)
@@ -209,17 +266,66 @@ func _update_setup() -> void:
 	for index in _map_buttons.size():
 		_map_buttons[index].set_pressed_no_signal(ConquestRun.SIZES[index] == _map_size)
 	var side: Dictionary = GALAXY.FACTIONS[_faction]
-	var variants: Array = GALAXY.leader_variants(CardDB.lib, _faction, "", true)
+	var variants := Conquest.starter_commanders(_faction)
 	if not _starter in variants:
 		_starter = side["leader"]
-	_leader_picker.clear()
-	for id in variants:
-		_leader_picker.add_item(CardDB.card(id).get("subtitle", id))
-		_leader_picker.set_item_metadata(_leader_picker.item_count - 1, id)
-	_leader_picker.select(variants.find(_starter))
-	var leader := CardDB.card(_starter)
-	_leader_art.texture = Art.get_now(leader.get("art", _starter))
-	_leader_name.text = "%s · %s" % [leader.get("name", ""), GALAXY.display_name(side["home"])]
+	if _shown_starter != _starter:
+		_shown_starter = _starter
+		for child in _starter_card.get_children():
+			_starter_card.remove_child(child)
+			child.queue_free()
+		var card := _display_card(_starter, true)
+		_starter_card.add_child(card)
+		_leader_name.text = "Homeworld · %s" % GALAXY.display_name(side["home"])
+		if _leader_choices.visible:
+			_show_starter_variants()
+	_leader_picker.visible = variants.size() > 1
+	if not _leader_picker.visible:
+		_leader_picker.button_pressed = false
+
+
+func _display_card(id: String, leader := false, copies := 0, select := Callable()) -> Button:
+	var tile := FACTORY_CARD.new()
+	tile.card = CardDB.card(id)
+	tile.show_variant = leader
+	tile.show_subtitle = copies > 0
+	tile.show_cost = not leader
+	tile.copies = copies
+	if leader:
+		tile.card_extent = Vector2(248, 116)
+	tile.highlighted = select.is_valid() and id == _starter
+	tile.pressed.connect(func():
+		if tile.hold_fired:
+			return
+		if select.is_valid():
+			InspectOverlay.open(self, id, tile.get_global_rect(), null, "Use commander", select)
+		else:
+			InspectOverlay.open(self, id, tile.get_global_rect()))
+	return tile
+
+
+func _show_starter_variants() -> void:
+	for child in _leader_choices.get_children():
+		_leader_choices.remove_child(child)
+		child.queue_free()
+	var index := 0
+	for id in Conquest.starter_commanders(_faction):
+		var center := CenterContainer.new()
+		_leader_choices.add_child(center)
+		var inset := MarginContainer.new()
+		center.add_child(inset)
+		var tile := _display_card(id, true, 0, func():
+			_starter = id
+			_leader_picker.button_pressed = false
+			_update_setup())
+		inset.add_child(tile)
+		var edge := "margin_left" if index % 2 == 0 else "margin_right"
+		tile.modulate.a = 0.0
+		var tween := tile.create_tween().set_parallel()
+		tween.tween_property(tile, "modulate:a", 1.0, Sabacc.anim(0.25)).set_delay(Sabacc.anim(index * 0.05))
+		tween.tween_method(func(n: int): inset.add_theme_constant_override(edge, n), 80, 32, Sabacc.anim(0.28)) \
+			.set_delay(Sabacc.anim(index * 0.05)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		index += 1
 
 
 func _show_galaxy() -> void:
@@ -264,6 +370,20 @@ func _show_galaxy() -> void:
 		_selected = world
 		_map.selected = world
 		_open_planet())
+	_map.fleet_selected.connect(func(index: int):
+		_fleet_index = index
+		_map.fleet_index = index
+		_refresh()
+		_show_fleet(index))
+	_map.fleet_dropped.connect(func(index: int, world: String):
+		if run.order(faction, world, index):
+			_selected = world
+			_fleet_index = index
+			_map.selected = world
+			_map.fleet_index = index
+			Conquest.persist()
+		else:
+			_report.text = "This fleet cannot reach %s from its current orbit." % GALAXY.display_name(world))
 	add_child(_map)
 	move_child(_map, body.get_index())
 	UIKit.fill_rect(_map)
@@ -293,15 +413,10 @@ func _show_galaxy() -> void:
 	_commands.add_child(_fleet_picker)
 	_command_grid = GridContainer.new()
 	_commands.add_child(_command_grid)
-	_orders = _button(_command_grid, "", func():
-		if run.order(faction, _selected, _fleet_index):
-			Conquest.persist())
 	_production = _button(_command_grid, "Planet production", _open_planet)
 	_scout = _button(_command_grid, "Send probe", _show_probe_origins)
 	_fleet_deck = _button(_command_grid, "Inspect fleet deck", _show_fleet)
-	_battle = _button(_command_grid, "Enter battle", func(): Conquest.play_battle(run.player_battle()))
-	var change := _button(_command_grid, "New conquest…", _confirm_new)
-	change.add_theme_color_override("font_color", Sabacc.C_DIM)
+	_battle = _button(_command_grid, "Enter battle", func(): Conquest.play_battle(_available_battle()))
 	for button in _command_grid.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -332,9 +447,6 @@ func _open_planet() -> void:
 	view.commanders_requested.connect(func(): _show_commanders(view.world))
 	view.factory_preview_requested.connect(func(id): _show_factory(view.world, 0, false, id))
 	view.fleet_requested.connect(_show_fleet)
-	view.order_requested.connect(func():
-		_orders.pressed.emit()
-		_close_planet())
 	view.scout_requested.connect(_show_probe_origins)
 	view.battle_requested.connect(func(): _battle.pressed.emit())
 	layer.add_child(view)
@@ -377,6 +489,7 @@ func _refresh() -> void:
 	_status.text = "%d/%d planets" % [held, sites.size()]
 	_treasury.get_node("Amount").text = str(int(side["credits"]))
 	_show_fleet_notice(run, faction)
+	_show_incoming_attack(run)
 	var specialty: String = GALAXY.SPECIALTIES.get(_selected, "")
 	var visible := run.visible_to(faction, _selected)
 	var detail := "Reconnaissance needed"
@@ -399,16 +512,15 @@ func _refresh() -> void:
 	_fleet_picker.visible = _fleet_picker.item_count > 1
 	var fleet := run.fleet(faction, _fleet_index)
 	var route := run.path(faction, fleet["world"], _selected) if run.idle(fleet) else []
-	var pending := run.player_battle()
+	var pending := _available_battle()
 	var active: bool = run.state["status"] == "active"
-	_orders.disabled = not active or route.is_empty() or not fleet["leader_alive"] or fleet["cards"].is_empty()
-	_orders.text = "Attack planet" if holder != faction else "Move fleet"
 	_production.disabled = not active or holder != faction
 	_scout.visible = active and holder != faction
 	_fleet_deck.disabled = fleet["cards"].is_empty()
 	_battle.visible = not pending.is_empty()
 	if not pending.is_empty():
-		_battle.text = "Battle for " + str(run.state["battles"][pending]["world"])
+		var battle: Dictionary = run.state["battles"][pending]
+		_battle.text = "%s %s" % ["Defend" if int(battle["defender"]) == faction else "Battle for", GALAXY.display_name(battle["world"])]
 	var report: String = run.state["report"]
 	if not fleet["route"].is_empty():
 		report = "%s to %s · %ds" % ["Retreating" if fleet["retreating"] else "Fleet",
@@ -419,15 +531,69 @@ func _refresh() -> void:
 		var hp := run.command_max_hp(fleet)
 		report = "Commander at %d/%d HP · restores 10 HP every minute outside battle" % [hp - int(fleet["command_damage"]), hp]
 	elif not fleet["world"].is_empty() and route.is_empty() and fleet["world"] != _selected and pending.is_empty():
-		report = "Select a planet connected through friendly territory."
+		report = "Drag your commander to a planet connected through friendly territory."
 	elif fleet["world"].is_empty() and pending.is_empty():
 		report = "Commission a fleet from a planet with at least %d reserve cards." % ConquestRun.MIN_FLEET
+	for battle in run.state["battles"].values():
+		if battle["world"] == _selected and battle.has("resolve_at") and visible:
+			var remaining := ceili(maxf(0.0, float(battle["resolve_at"]) - float(run.state["time"])))
+			report = "Battle in progress · %d:%02d" % [remaining / 60, remaining % 60]
+	var siege := run.incoming_attack("holding")
+	if not siege.is_empty():
+		var battle: Dictionary = run.state["battles"][siege]
+		var remaining := ceili(maxf(0.0, float(battle["next_loss"]) - float(run.state["time"])))
+		report = "%s holding out · %d reserve cards · next loss in %ds" % [GALAXY.display_name(battle["world"]), run.holdout_reserves(siege).size(), remaining]
 	if not active:
-		report = "The galaxy is yours." if run.state["status"] == "won" else "Your faction has been defeated."
+		report = {"won": "The galaxy is yours.", "conceded": "You conceded this conquest."}.get(run.state["status"], "Your faction has been defeated.")
 	_report.text = report
 	if is_instance_valid(_planet_view):
-		_planet_view.set_orders(_orders.text, not _orders.disabled, _scout.visible, _battle.visible)
+		_planet_view.set_orders(_scout.visible, _battle.visible)
 		_planet_view.refresh()
+
+
+func _available_battle() -> String:
+	var run := Conquest.run
+	var siege := run.incoming_attack("holding")
+	return siege if not siege.is_empty() else run.player_battle(true)
+
+
+func _show_incoming_attack(run: ConquestRun) -> void:
+	var key := run.incoming_attack()
+	if key.is_empty() or is_instance_valid(_attack_alert):
+		return
+	var battle: Dictionary = run.state["battles"][key]
+	var world := GALAXY.display_name(battle["world"])
+	var modal := _conquest_modal(470)
+	_attack_alert = modal
+	modal.remove_from_group("back_dismissible")
+	modal.get_parent().layer = 55
+	modal.text("%s is under attack" % world, 26, Sabacc.C_EMPIRE)
+	modal.text("%s has arrived in orbit." % GALAXY.FACTIONS[int(battle["attacker"])]["name"], 18)
+	var reserves := run.holdout_reserves(key).size()
+	modal.text("%d reserve cards · Hold out sacrifices one every 10 seconds." % reserves, 17, Sabacc.C_DIM)
+	var respond := func(action: String):
+		_attack_alert = null
+		modal.close()
+		match action:
+			"concede":
+				if run.concede_attack(key):
+					Conquest.persist()
+			"holding":
+				if run.hold_out(key):
+					_close_planet()
+					_selected = battle["world"]
+					_map.selected = _selected
+					_map.center_on(_selected)
+					Conquest.persist()
+			"defend":
+				Conquest.play_battle(key)
+	var defend := SabaccButton.make("Defend planet", SabaccButton.Style.GOLD)
+	modal.add_action(defend).pressed.connect(respond.bind("defend"))
+	var hold := SabaccButton.make("Hold out", SabaccButton.Style.PRIMARY)
+	hold.disabled = reserves == 0
+	modal.add_action(hold).pressed.connect(respond.bind("holding"))
+	var concede := SabaccButton.make("Concede planet", SabaccButton.Style.GHOST)
+	modal.add_action(concede).pressed.connect(respond.bind("concede"))
 
 
 func _show_fleet_notice(run: ConquestRun, faction: int) -> void:
@@ -500,18 +666,37 @@ func _catalog_grid(modal: ModalPanel) -> GridContainer:
 func _show_fleet(index := -1) -> void:
 	var run := Conquest.run
 	var faction := int(run.state["player"])
-	var fleet := run.fleet(faction, _fleet_index if index < 0 else index)
-	var modal := _conquest_modal(500)
-	modal.text("Fleet deck · %d cards" % fleet["cards"].size(), 26)
-	modal.text("Up to 3 copies per card · 1 for unique cards", 16, Sabacc.C_DIM)
+	var inspected := _fleet_index if index < 0 else index
+	var fleet := run.fleet(faction, inspected)
+	var modal := _conquest_modal(620)
+	modal.add_to_group("conquest_pause")
+	var heading := modal.text("Fleet deck · %d cards" % fleet["cards"].size(), 26)
 	var leader := CardDB.card(fleet["leader"])
 	if fleet["leader_alive"]:
 		var hp := run.command_max_hp(fleet)
 		modal.text("%s · %d/%d HP" % [leader["name"], hp - int(fleet["command_damage"]), hp], 19)
+		var center := CenterContainer.new()
+		modal.add(center)
+		center.add_child(_display_card(fleet["leader"], true))
 	else:
 		modal.text("Defense only until a replacement commander arrives", 19)
+	var grid := _catalog_grid(modal)
 	for id in _counts(fleet["cards"]):
-		modal.text("%d× %s" % [fleet["cards"].count(id), CardDB.card(id)["name"]], 18, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+		var stack := VBoxContainer.new()
+		grid.add_child(stack)
+		var tile := _display_card(id, false, fleet["cards"].count(id))
+		stack.add_child(tile)
+		var sell := _priced_button(stack, "Sell 1", run.sale_price(id), func():
+			if run.sell_fleet_card(inspected, id):
+				var count: int = fleet["cards"].count(id)
+				if count > 0:
+					tile.set("copies", count)
+				else:
+					grid.remove_child(stack)
+					stack.queue_free()
+				heading.text = "Fleet deck · %d cards" % fleet["cards"].size()
+				Conquest.persist())
+		sell.disabled = run.state["status"] != "active" or not fleet["engagement"].is_empty()
 	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
 
 
@@ -776,6 +961,7 @@ func _show_probe_origins() -> void:
 
 func _show_saves() -> void:
 	var modal := _conquest_modal(550)
+	modal.add_to_group("conquest_pause")
 	modal.text("Conquest saves", 28)
 	var title := LineEdit.new()
 	title.placeholder_text = "Save name"
@@ -810,6 +996,7 @@ func _show_saves() -> void:
 
 func _confirm_new() -> void:
 	var modal := _conquest_modal(510)
+	modal.add_to_group("conquest_pause")
 	modal.text("Start another conquest?", 26)
 	modal.text("Launching a new galaxy replaces this campaign save.", 19)
 	var yes := SabaccButton.make("Choose a new faction", SabaccButton.Style.PRIMARY)

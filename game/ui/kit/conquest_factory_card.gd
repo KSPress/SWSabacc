@@ -2,8 +2,16 @@ extends "res://ui/kit/conquest_hold_button.gd"
 ## Selectable Sabacc card in a planet's production catalog.
 
 var card: Dictionary
-var credits: int
+var credits := -1
 var show_variant := false
+var show_subtitle := false
+var show_cost := true
+var card_extent := Vector2(158, 75)
+var highlighted := false
+var copies := 0:
+	set(value):
+		copies = value
+		queue_redraw()
 var _art: Texture2D
 var _name_label: Label
 var _price_label: HBoxContainer
@@ -11,7 +19,7 @@ var _price_label: HBoxContainer
 
 func _ready() -> void:
 	super._ready()
-	custom_minimum_size = Vector2(158, 151)
+	custom_minimum_size = card_extent + Vector2(0, 76 if credits >= 0 else 57)
 	for key in ["normal", "hover", "pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(key, StyleBoxEmpty.new())
 	var subtitle: String = card.get("subtitle", "")
@@ -23,7 +31,7 @@ func _ready() -> void:
 		_art = texture
 		queue_redraw(), show_variant and Art.has_art(art_key, true))
 	var title: String = card["name"]
-	if show_variant and not subtitle.is_empty():
+	if (show_variant or show_subtitle) and not subtitle.is_empty():
 		title += "\n" + subtitle
 	_name_label = UIKit.label(title, 17, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -31,8 +39,9 @@ func _ready() -> void:
 	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_name_label)
-	_price_label = UIKit.credit_label(str(credits), true, 18)
-	add_child(_price_label)
+	if credits >= 0:
+		_price_label = UIKit.credit_label(str(credits), true, 18)
+		add_child(_price_label)
 	held.connect(func(): InspectOverlay.open(self, card["id"], get_global_rect()))
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
@@ -43,28 +52,35 @@ func _ready() -> void:
 
 
 func _layout() -> void:
-	_name_label.position = Vector2(3, 86)
+	_name_label.position = Vector2(3, card_extent.y + 11)
 	_name_label.size = Vector2(size.x - 6, 47)
-	_price_label.position = Vector2(3, 133)
-	_price_label.size = Vector2(size.x - 6, 18)
+	if _price_label:
+		_price_label.position = Vector2(3, card_extent.y + 58)
+		_price_label.size = Vector2(size.x - 6, 18)
 	queue_redraw()
 
 
 func _draw() -> void:
 	if card.is_empty():
 		return
-	var face := Rect2(12, 4, size.x - 24, 75)
+	var face := Rect2(12, 4, size.x - 24, card_extent.y)
 	var aspects: Array = card.get("aspects", [])
 	var accent := UnitToken.frame_color(aspects)
-	for depth in [8.0, 4.0]:
-		var layer := UnitToken.silhouette(Rect2(face.position + Vector2(0, depth), face.size))
+	for depth in range(2 if copies == 0 else copies - 1, 0, -1):
+		var layer := UnitToken.silhouette(Rect2(face.position + Vector2(depth * 3.0, depth * 4.0), face.size))
 		draw_colored_polygon(layer, Color("#0c1722"))
 		UnitToken.draw_outline(self, layer, Color(accent, 0.30), 1.4)
 	var outline := UnitToken.silhouette(face)
 	UnitToken.draw_alignment_edge(self, outline, aspects, 0.75)
 	UnitToken.draw_art(self, face, outline, _art, Color("#8994a7") if disabled else Color.WHITE, UnitToken.ART_UV)
-	UnitToken.draw_face_frame(self, outline, Sabacc.C_GOLD if is_hovered() and not disabled else accent, 0.85)
-	var badge := face.position + Vector2(8, 13)
-	draw_circle(badge, 12, Color("#101b28"), true, -1.0, true)
-	draw_arc(badge, 12, 0, TAU, 20, Sabacc.C_GOLD, 1.3, true)
-	UIKit.draw_fit(self, Sabacc.font_title, badge + Vector2(-11, 5), str(int(card["cost"])), HORIZONTAL_ALIGNMENT_CENTER, 22, 15, Sabacc.C_TEXT)
+	UnitToken.draw_face_frame(self, outline, Sabacc.C_GOLD if highlighted or (is_hovered() and not disabled) else accent, 0.85)
+	if show_cost:
+		_draw_badge(face.position + Vector2(8, 13), str(int(card.get("cost", 0))))
+	if copies > 0:
+		_draw_badge(face.end - Vector2(8, 13), "%d×" % copies)
+
+
+func _draw_badge(at: Vector2, value: String) -> void:
+	draw_circle(at, 13, Color("#101b28"), true, -1.0, true)
+	draw_arc(at, 13, 0, TAU, 20, Sabacc.C_GOLD, 1.3, true)
+	UIKit.draw_fit(self, Sabacc.font_title, at + Vector2(-12, 5), value, HORIZONTAL_ALIGNMENT_CENTER, 24, 15, Sabacc.C_TEXT)

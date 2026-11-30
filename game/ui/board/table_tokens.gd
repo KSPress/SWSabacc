@@ -7,6 +7,18 @@ extends RefCounted
 ##   ForceOrb — the Force token: gathered from motes of light that stream in,
 ##     hovers by the base, bursts away when used.
 
+const ART := {
+	"credit": preload("res://assets/branding/tokens/credit.tres"),
+	"intel": preload("res://assets/branding/tokens/intel.tres"),
+	"blast": preload("res://assets/branding/tokens/blast.tres"),
+}
+
+
+static func texture(id: String) -> Texture2D:
+	if ART.has(id):
+		return ART[id]
+	return Art.ui_texture("tokens/" + id) if id == "plan" else null
+
 
 class InitiativeCoin extends Control:
 	signal pressed

@@ -120,7 +120,9 @@ class ClearWave extends Objective:
 		transitioned = true
 		var leader: CardInst = m.players[0].leader
 		if leader and leader.id == "LOF_016":
-			if leader.in_play():
+			if leader.is_commander() and leader.in_play():
+				m.succeed_commander(leader, "LOF_008")
+			elif leader.in_play():
 				m.defeat(leader)
 			leader.flags["campaign_retired"] = true
 		else:

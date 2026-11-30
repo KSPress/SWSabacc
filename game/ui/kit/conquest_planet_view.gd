@@ -5,7 +5,6 @@ signal manage_requested
 signal commanders_requested
 signal factory_preview_requested(id: String)
 signal fleet_requested(index: int)
-signal order_requested
 signal scout_requested
 signal battle_requested
 
@@ -57,7 +56,6 @@ var _build_tab: Button
 var _cards_tab: Button
 var _manage: Button
 var _fleets: Button
-var _orders: Button
 var _scout: Button
 var _battle: Button
 
@@ -146,7 +144,6 @@ func _build() -> void:
 	_next = _button(_catalog_nav, "Next", "", func(): _turn_page(1))
 	var actions := HBoxContainer.new()
 	stack.add_child(actions)
-	_orders = _button(actions, "Move fleet", "orbit", func(): order_requested.emit())
 	_scout = _button(actions, "Send probe", "ambush", func(): scout_requested.emit())
 	_battle = _button(actions, "Enter battle", "fight", func(): battle_requested.emit())
 
@@ -200,9 +197,7 @@ func refresh() -> void:
 	_refresh_catalog()
 
 
-func set_orders(order_label: String, can_order: bool, can_scout: bool, battle_ready: bool) -> void:
-	_orders.text = order_label
-	_orders.visible = can_order
+func set_orders(can_scout: bool, battle_ready: bool) -> void:
 	_scout.visible = can_scout
 	_battle.visible = battle_ready
 

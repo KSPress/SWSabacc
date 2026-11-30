@@ -1539,6 +1539,7 @@
           "type": "fight",
           "title": "Tractor Beam Controls",
           "desc": "Cover Ben while he disables the tractor beam.",
+          "claimable_tokens": ["initiative", "intel"],
           "enemy": {
             "name": "Tractor Beam Guard",
             "hp": 13,

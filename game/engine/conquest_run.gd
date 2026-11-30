@@ -14,6 +14,9 @@ const WIN_REWARD := 35
 const MIN_TRAVEL := 3.0
 const SPEED := 25.0
 const BOT_ORDER_PERIOD := 16.0
+const BOT_SPEED := 0.75
+const BOT_BATTLE_TIME := 150.0
+const HOLDOUT_PERIOD := 10.0
 const BOT_REBUILD_TIME := 28.0
 const COMMAND_HP := 30
 const RECOVERY_PERIOD := 60.0
@@ -68,7 +71,7 @@ func _init(library: CardLibrary, data: Dictionary) -> void:
 static func start(library: CardLibrary, player: int, size: int, seed_value: int, leader := "") -> ConquestRun:
 	var data := {"player": player, "size": size, "seed": seed_value, "time": 0.0, "next_income": INCOME_PERIOD,
 		"serial": 0, "worlds": {}, "factions": [], "battles": {}, "shipments": [], "probes": [], "intel": [{}, {}, {}], "status": "active",
-		"announced_milestones": [], "report": "Select a world and send your fleet along a hyperspace route."}
+		"announced_milestones": [], "report": "Drag a commander to a planet to send its fleet."}
 	var run := ConquestRun.new(library, data)
 	for name in GALAXY.worlds_for_size(size):
 		var home := GALAXY.FACTIONS.find_custom(func(faction): return faction["home"] == name)
@@ -82,7 +85,7 @@ static func start(library: CardLibrary, player: int, size: int, seed_value: int,
 		var commander: String = GALAXY.FACTIONS[faction]["leader"]
 		if faction == player and leader in GALAXY.leader_variants(library, faction, "", true):
 			commander = leader
-		data["factions"].append({"credits": 120, "next_order": 12.0 + faction * 2.0, "milestones": [], "peak_worlds": 1,
+		data["factions"].append({"credits": 120, "next_order": (12.0 + faction * 2.0) / BOT_SPEED, "milestones": [], "peak_worlds": 1,
 			"fleet": run._new_fleet(home, cards, commander), "extra_fleets": []})
 	return run
 
@@ -184,6 +187,8 @@ func _upgrade_save() -> void:
 			shipment["cards"] = _official_saved_cards(shipment["cards"])
 			if shipment["cards"].is_empty():
 				state["shipments"].erase(shipment)
+	for battle in state["battles"].values():
+		_set_battle_timing(battle)
 
 
 func _official_saved_card(id: String) -> String:
@@ -353,9 +358,11 @@ func travel_duration(from: String, to: String) -> float:
 	return maxf(MIN_TRAVEL, GALAXY.lane_distance(from, to) / SPEED)
 
 
-func _depart(traveler: Dictionary) -> void:
+func _depart(traveler: Dictionary, faction := -1) -> void:
 	traveler["departed"] = state["time"]
-	traveler["arrival"] = float(state["time"]) + travel_duration(traveler["world"], traveler["route"][0])
+	var side := int(traveler.get("faction", faction))
+	var speed := BOT_SPEED if side >= 0 and side != int(state["player"]) else 1.0
+	traveler["arrival"] = float(state["time"]) + travel_duration(traveler["world"], traveler["route"][0]) / speed
 
 
 func travel_progress(traveler: Dictionary) -> float:
@@ -363,20 +370,53 @@ func travel_progress(traveler: Dictionary) -> float:
 	return clampf(time / maxf(0.01, float(traveler["arrival"]) - float(traveler["departed"])), 0.0, 1.0)
 
 
-func order(faction: int, to: String, index := 0) -> bool:
+func can_order(faction: int, to: String, index := 0) -> bool:
 	var task := fleet(faction, index)
 	if state["status"] != "active" or not idle(task) or not task["leader_alive"] or task["cards"].is_empty():
 		return false
 	var route := path(faction, task["world"], to)
-	if route.is_empty():
+	return not route.is_empty() and (int(state["worlds"][to]["owner"]) == faction or not _attack_reserved(to))
+
+
+func order(faction: int, to: String, index := 0) -> bool:
+	if not can_order(faction, to, index):
 		return false
-	task["route"] = route
-	_depart(task)
+	var task := fleet(faction, index)
+	task["route"] = path(faction, task["world"], to)
+	_depart(task, faction)
 	return true
 
 
 func idle(task: Dictionary) -> bool:
 	return not task["world"].is_empty() and task["route"].is_empty() and task["engagement"].is_empty()
+
+
+func concede() -> bool:
+	if state["status"] != "active":
+		return false
+	state["status"] = "conceded"
+	state["report"] = "You conceded this conquest."
+	return true
+
+
+func sale_price(id: String) -> int:
+	return maxi(1, manufacture_price(id) / 2)
+
+
+func sell_fleet_card(index: int, id: String) -> bool:
+	var faction := int(state["player"])
+	var task := fleet(faction, index)
+	if state["status"] != "active" or task.is_empty() or not task["engagement"].is_empty() or not id in task["cards"]:
+		return false
+	task["cards"].erase(id)
+	if not id in task["cards"]:
+		var training: Dictionary = task["training"]
+		if training.get("opening", "") == id:
+			training.erase("opening")
+		for field in ["units", "equipment"]:
+			training.get(field, {}).erase(id)
+	state["factions"][faction]["credits"] += sale_price(id)
+	return true
 
 
 func _factory(world: String) -> String:
@@ -881,6 +921,20 @@ func _contested(world: String) -> bool:
 	return state["battles"].values().any(func(battle): return battle["world"] == world)
 
 
+func _attack_reserved(world: String) -> bool:
+	if _contested(world):
+		return true
+	var owner := int(state["worlds"][world]["owner"])
+	for faction in GALAXY.FACTIONS.size():
+		if faction == owner:
+			continue
+		for task in fleets(faction):
+			var route: Array = task["route"]
+			if not route.is_empty() and route.back() == world and not task["retreating"]:
+				return true
+	return false
+
+
 func tick(delta: float) -> bool:
 	if state["status"] != "active":
 		return false
@@ -907,7 +961,8 @@ func tick(delta: float) -> bool:
 			if task["route"].is_empty() or float(task["arrival"]) > float(state["time"]):
 				continue
 			var next: String = task["route"][0]
-			if _contested(next):
+			var relief := _relief_battle(faction, next) if task["leader_alive"] and not task["cards"].is_empty() and not task["retreating"] else ""
+			if _contested(next) and relief.is_empty():
 				continue
 			task["route"].pop_front()
 			if task["retreating"]:
@@ -915,16 +970,22 @@ func tick(delta: float) -> bool:
 				if task["route"].is_empty():
 					_retreat(faction, task, next)
 				else:
-					_depart(task)
+					_depart(task, faction)
 			elif int(state["worlds"][next]["owner"]) != faction:
 				task["route"].clear()
 				_begin_battle(faction, next, index)
 			else:
 				task["last_world"] = task["world"]
 				task["world"] = next
-				if not task["route"].is_empty():
-					_depart(task)
+				if not relief.is_empty():
+					var siege: Dictionary = state["battles"][relief]
+					siege.merge({"fleet_defense": true, "orbital": false, "defense_index": index, "response": "pending"}, true)
+					task["route"].clear()
+					task["engagement"] = relief
+				elif not task["route"].is_empty():
+					_depart(task, faction)
 			changed = true
+	changed = _tick_holdouts() or changed
 	for shipment in state["shipments"].duplicate():
 		if float(shipment["arrival"]) > float(state["time"]):
 			continue
@@ -954,7 +1015,7 @@ func tick(delta: float) -> bool:
 			continue
 		var side: Dictionary = state["factions"][faction]
 		if float(side["next_order"]) <= float(state["time"]):
-			side["next_order"] = float(state["time"]) + BOT_ORDER_PERIOD + faction * 0.75
+			side["next_order"] = float(state["time"]) + (BOT_ORDER_PERIOD + faction * 0.75) / BOT_SPEED
 			if available_milestone(faction):
 				for world in state["worlds"]:
 					if int(state["worlds"][world]["owner"]) != faction:
@@ -1008,7 +1069,7 @@ func _retreat(faction: int, task: Dictionary, from: String, route := []) -> void
 	task["retreating"] = not task["route"].is_empty()
 	if task["retreating"]:
 		task["world"] = from
-		_depart(task)
+		_depart(task, faction)
 	else:
 		task["world"] = from if int(state["worlds"][from]["owner"]) == faction else ""
 
@@ -1047,7 +1108,7 @@ func _bot_order(faction: int, index: int) -> void:
 	var best := INF
 	for world in state["worlds"]:
 		var owner := int(state["worlds"][world]["owner"])
-		if owner == faction or _contested(world):
+		if owner == faction or _attack_reserved(world):
 			continue
 		var route := path(faction, origin, world)
 		if route.is_empty():
@@ -1065,6 +1126,8 @@ func _defender_index(faction: int, world: String) -> int:
 
 
 func _begin_battle(attacker: int, world: String, index := 0) -> void:
+	if _contested(world) or not fleet(attacker, index)["engagement"].is_empty():
+		return
 	var defense: Dictionary = state["worlds"][world]
 	var defender := int(defense["owner"])
 	var defense_index := _defender_index(defender, world) if defender >= 0 else -1
@@ -1075,6 +1138,7 @@ func _begin_battle(attacker: int, world: String, index := 0) -> void:
 		"origin": fleet(attacker, index)["world"],
 		"fleet_defense": field_fleet, "defense_index": defense_index, "attack_index": index,
 		"orbital": not field_fleet and not defense["orbital_cards"].is_empty(), "seed": seed_value}
+	_set_battle_timing(state["battles"][key])
 	fleet(attacker, index)["engagement"] = key
 	if field_fleet:
 		fleet(defender, defense_index)["engagement"] = key
@@ -1082,12 +1146,89 @@ func _begin_battle(attacker: int, world: String, index := 0) -> void:
 		state["report"] = "Battle for %s ready." % world
 
 
-func player_battle() -> String:
+func _set_battle_timing(battle: Dictionary) -> void:
+	var player := int(state["player"])
+	if player == int(battle["defender"]):
+		battle.merge({"response": "pending"})
+	elif player != int(battle["attacker"]):
+		battle.merge({"resolve_at": float(state["time"]) + BOT_BATTLE_TIME})
+
+
+func incoming_attack(response := "pending") -> String:
 	if state["status"] != "active":
 		return ""
 	for key in state["battles"]:
 		var battle: Dictionary = state["battles"][key]
-		if int(state["player"]) in [int(battle["attacker"]), int(battle["defender"])]:
+		if int(battle["defender"]) == int(state["player"]) and battle.get("response", "") == response:
+			return key
+	return ""
+
+
+func holdout_reserves(key: String) -> Array:
+	var battle: Dictionary = state["battles"][key]
+	return state["worlds"][battle["world"]]["orbital_cards" if battle.get("orbital", false) else "cards"]
+
+
+func hold_out(key: String) -> bool:
+	var battle: Dictionary = state["battles"].get(key, {})
+	if battle.get("response") != "pending" or holdout_reserves(key).is_empty():
+		return false
+	battle["response"] = "holding"
+	battle["next_loss"] = float(state["time"]) + HOLDOUT_PERIOD
+	return true
+
+
+func concede_attack(key: String) -> bool:
+	var battle: Dictionary = state["battles"].get(key, {})
+	if battle.get("response") not in ["pending", "holding"]:
+		return false
+	var world: String = battle["world"]
+	var surrender := Match.new()
+	surrender.setup(lib, battle_config(key, false))
+	surrender.set_winner(0, "Planet conceded")
+	if finish_battle(key, surrender, false).is_empty():
+		return false
+	state["report"] = "%s conceded." % GALAXY.display_name(world)
+	return true
+
+
+func _relief_battle(faction: int, world: String) -> String:
+	for key in state["battles"]:
+		var battle: Dictionary = state["battles"][key]
+		if battle["world"] == world and int(battle["defender"]) == faction and battle.get("response") == "holding" and not battle["fleet_defense"]:
+			return key
+	return ""
+
+
+func _tick_holdouts() -> bool:
+	var changed := false
+	for key in state["battles"].keys():
+		var battle: Dictionary = state["battles"][key]
+		if battle.get("response") != "holding":
+			continue
+		var reserves := holdout_reserves(key)
+		while float(state["time"]) >= float(battle["next_loss"]):
+			if not reserves.is_empty():
+				reserves.pop_back()
+				battle["next_loss"] = float(battle["next_loss"]) + HOLDOUT_PERIOD
+				changed = true
+			if reserves.is_empty():
+				if battle["fleet_defense"]:
+					battle["response"] = "pending"
+				else:
+					concede_attack(key)
+				changed = true
+				break
+	return changed
+
+
+func player_battle(ready_only := false) -> String:
+	if state["status"] != "active":
+		return ""
+	for key in state["battles"]:
+		var battle: Dictionary = state["battles"][key]
+		if int(state["player"]) in [int(battle["attacker"]), int(battle["defender"])] \
+				and (not ready_only or battle.get("response", "") not in ["pending", "holding"]):
 			return key
 	return ""
 
@@ -1109,6 +1250,10 @@ func battle_config(key: String, human: bool) -> Dictionary:
 	var attacker_spec := _battle_side(attacker, attack_cards, assault, 20, orbit)
 	var defender_hp := 20 if battle["fleet_defense"] or orbit else (18 if "garrison" in planet["facilities"] else 12)
 	var defender_spec := _battle_side(defender, defense_cards, defending, defender_hp, orbit)
+	if not defender_spec["leader"]:
+		defender_spec["command_world"] = battle["world"]
+		defender_spec["command_art"] = lib.get_card(defense_cards[0]).get("art", defense_cards[0]) if not defense_cards.is_empty() else ""
+		defender_spec["command_name"] = GALAXY.display_name(battle["world"])
 	defender_spec["command_shields"] += int("fortification" in planet["facilities"])
 	var human_is_defender := human and defender == int(state["player"])
 	var players := [defender_spec, attacker_spec] if human_is_defender else [attacker_spec, defender_spec]
@@ -1225,7 +1370,7 @@ func finish_battle(key: String, match_game: Match, human: bool, withdrawal := []
 		side["credits"] = int(side["credits"]) + WIN_REWARD
 	if not captured and attacker != int(state["player"]):
 		var rival: Dictionary = state["factions"][attacker]
-		rival["next_order"] = maxf(float(rival["next_order"]), float(state["time"]) + BOT_REBUILD_TIME)
+		rival["next_order"] = maxf(float(rival["next_order"]), float(state["time"]) + BOT_REBUILD_TIME / BOT_SPEED)
 	for task in [attacker_fleet, defense] if battle["fleet_defense"] else [attacker_fleet]:
 		task["engagement"] = ""
 		if task["cards"].is_empty() and not task["leader_alive"]:

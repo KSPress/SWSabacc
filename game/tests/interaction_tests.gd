@@ -51,6 +51,13 @@ func _run() -> void:
 			get_tree().quit(1)
 			await get_tree().process_frame
 		return
+	if only == "campaign-command":
+		await _test_campaign_command_board()
+		print("CAMPAIGN COMMAND INPUT: %d checks, %d failed" % [checks, failures])
+		if failures:
+			get_tree().quit(1)
+			await get_tree().process_frame
+		return
 	if only == "sabacc_war":
 		await _test_sabacc_war()
 		print("SABACC WAR INPUT: %d checks, %d failed" % [checks, failures])
@@ -194,20 +201,94 @@ func _run() -> void:
 		await get_tree().process_frame
 
 
+func _test_campaign_command_board() -> void:
+	await _size(390, 844)
+	for scenario in [["ep4_ch2_deathstar", "tractor_beam", false], ["ep5_ch3_cloud_city", "boss", true]]:
+		var chapter := CardDB.chapter(scenario[0])
+		var node := CampaignRun.node_by_id(chapter, scenario[1])
+		var run := CampaignRun.start(chapter, chapter["leader_options"][0], 420)
+		if not scenario[2]:
+			run["support_leader"] = "SOR_005"
+		var cfg := CampaignRun.match_config(run, chapter, node, {})
+		cfg["first"] = 0
+		cfg["rules"].allow_mulligan = false
+		cfg["rules"].starting_resources = 0
+		cfg["players"][1]["ai"] = false
+		await _go("match", {"mode": "campaign", "title": node["title"], "cfg": cfg,
+			"chapter_id": chapter["id"], "node_id": node["id"]})
+		var screen := get_tree().current_scene
+		await _wait_for_conquest_turn(screen)
+		var m: Match = screen.m
+		var commander: UnitToken = screen.tokens.get(m.players[0].leader.uid)
+		check(commander != null and screen._command_slots[0].has_point(commander.center_global())
+			and not screen.hud[0].base_view.visible, "The player's horizontal commander replaces the base in the battle HUD")
+		if scenario[2]:
+			var boss: CardInst = screen.hud[1].command_token()
+			var token: UnitToken = screen.tokens.get(boss.uid) if boss else null
+			check(token != null and boss.id == "ASH_243" and screen._command_slots[1].has_point(token.center_global())
+				and not screen.hud[1].base_view.visible, "The scripted Vader encounter anchors Vader in the boss slot")
+			await _shot("campaign-boss-command")
+			continue
+		check(screen.hud[1].base_view.visible and screen.hud[1].base_view.campaign_command
+			and is_equal_approx(screen.hud[1].base_view.get_global_rect().get_center().x, get_viewport().get_visible_rect().size.x * 0.5),
+			"A leaderless campaign base fills the horizontal opposing commander slot")
+		m.players[0].credits = 3
+		screen._sync()
+		check(screen.hud[0]._credit_tokens.visible and screen.hud[0]._credit_tokens.get_node("Amount").text == "3"
+			and screen.hud[0]._credit_tokens.get_child(1).texture == TableTokens.texture("credit"),
+			"Card-generated credits appear with the new Credit artwork and quantity")
+		var has_intel: bool = screen.tray.get_children().any(func(token):
+			return token is TableTokens.TokenButton and token.label == "Intel" and token.tex == TableTokens.texture("intel"))
+		check(has_intel, "Intel appears with its new art in the encounter token tray")
+		await _click(commander, UnitToken.FACE_CENTER / commander.size)
+		check(screen.menu_popup != null and _button(screen.menu_popup, "Luke Skywalker ·") != null,
+			"Support leader actions remain accessible from the campaign commander")
+		await _shot("campaign-base-command")
+
+
 func _test_conquest() -> void:
 	await _size(360, 640)
 	await _go("play", {"selected": 2})
 	await _click(_button(get_tree().current_scene, "Galactic Conquest"))
 	var screen := get_tree().current_scene
+	await _click(_button(screen, "Menu"))
+	var menu := screen._menu as Control
+	check(_button(menu, "Save / Load") != null and _button(menu, "Options") != null
+		and _button(menu, "New game") != null and _button(menu, "Concede conquest").disabled
+		and _button(menu, "Return to game modes") != null, "Conquest consolidates navigation and disables surrender before a game starts")
+	await _shot("conquest-main-menu")
+	await _click(_button(menu, "Options"))
+	check(get_tree().current_scene._back_target == "conquest", "Conquest options return to the galaxy")
+	Router.handle_back()
+	await _wait(0.65)
+	screen = get_tree().current_scene
 	await _click(_button(screen, "Rebels"))
+	check(screen._starter == ConquestGalaxy.FACTIONS[1]["leader"] and not "JTL_012" in Conquest.starter_commanders(1),
+		"Rebels can start with default Luke before unlocking another printing")
+	Save.unlock(["JTL_012"])
+	screen._update_setup()
+	await _wait(0.2)
 	await _click(_button(screen, "16 planets"))
-	check(screen._leader_name.text.begins_with("Luke Skywalker"), "Selecting Rebels equips Luke")
 	check(get_viewport().get_visible_rect().encloses(_button(screen, "Start conquest").get_global_rect()),
 		"Faction setup fits a compact portrait screen")
-	for index in screen._leader_picker.item_count:
-		if screen._leader_picker.get_item_metadata(index) == "JTL_012":
-			screen._leader_picker.item_selected.emit(index)
+	await _click(screen._leader_picker)
+	await _shot("conquest-starter-variants")
+	var variant: Button
+	for candidate in screen._leader_choices.find_children("*", "Button", true, false):
+		if candidate.card["id"] == "JTL_012":
+			variant = candidate
 			break
+	check(variant != null, "Unlocked Luke appears as a horizontal Sabacc card")
+	if variant:
+		var scroll: ScrollContainer = screen._setup.get_parent().get_parent()
+		scroll.ensure_control_visible(variant)
+		await _wait(0.2)
+		await _click(variant)
+		var confirm := _button(screen, "Use commander")
+		check(confirm != null, "Clicking a starter variant opens its card inspector")
+		if confirm:
+			await _click(confirm)
+	check(screen._starter == "JTL_012", "Confirming the inspected variant changes the starter")
 	await _shot("conquest-faction")
 	await _click(_button(screen, "Start conquest"))
 	for side in Conquest.run.state["factions"]:
@@ -219,6 +300,26 @@ func _test_conquest() -> void:
 	var deployed_art := Art.get_now(CardDB.card("JTL_012")["art"], true)
 	check(deployed_art != Art.placeholder and screen._map._deployed_leader_art("JTL_012") == deployed_art,
 		"The fleet displays its selected leader's deployed artwork")
+	await _click(_button(screen, "Inspect fleet deck"))
+	await _shot("conquest-fleet-deck")
+	var time: float = Conquest.run.state["time"]
+	var fleet_size: int = Conquest.run.fleet(1)["cards"].size()
+	var funds: int = Conquest.run.state["factions"][1]["credits"]
+	await _wait(0.35)
+	check(is_equal_approx(time, float(Conquest.run.state["time"])), "Fleet inspection pauses campaign time")
+	var sell := _button(screen, "Sell 1")
+	check(sell != null, "The fleet card stacks offer to sell a single copy")
+	if sell:
+		var parent: Node = sell
+		while parent and not parent is ScrollContainer:
+			parent = parent.get_parent()
+		parent.ensure_control_visible(sell)
+		await _wait(0.2)
+		await _click(sell)
+	check(Conquest.run.fleet(1)["cards"].size() == fleet_size - 1 and int(Conquest.run.state["factions"][1]["credits"]) > funds,
+		"Selling from fleet inspection removes one card and pays the fleet's faction")
+	Router.handle_back()
+	await _wait(0.3)
 	_check_conquest_layout(screen, true)
 	await _shot("conquest-compact-portrait")
 	await _size(540, 960)
@@ -276,7 +377,7 @@ func _test_conquest() -> void:
 	var target: Vector2 = screen._map.get_global_transform() * screen._map.world_position("Mandalore")
 	_conquest_touch(0, target, true)
 	_conquest_touch(0, target, false)
-	check(screen._selected == "Mandalore" and not screen._orders.disabled, "Tap a neighbor to select the marked planet")
+	check(screen._selected == "Mandalore", "Tap a neighbor to select the marked planet")
 	check(is_instance_valid(screen._planet_view) and screen._planet_view.world == "Mandalore",
 		"A map tap opens the planet's dedicated view")
 	if screen._planet_view:
@@ -324,7 +425,7 @@ func _test_conquest() -> void:
 	screen._map.center_on("Mandalore")
 	await get_tree().process_frame
 	await _shot("conquest-landscape")
-	await _click(screen._orders)
+	await _conquest_drag_commander(screen, "Mandalore")
 	var task := Conquest.run.fleet(1)
 	check(task["route"] == ["Mandalore"] and Conquest.run.player_battle().is_empty(), "Attack sends the fleet through hyperspace")
 	task["arrival"] = Conquest.run.state["time"]
@@ -339,6 +440,11 @@ func _test_conquest() -> void:
 		"Militia battle opens in the actual match scene with a leaderless defender")
 	check(match_screen.params.get("battle_world") == "Mandalore", "Battle loads the selected planet backdrop")
 	check(match_screen.theme_bg._planet == ConquestGalaxy.supplied_planet("Mandalore"), "The battle uses the same supplied planet art")
+	check(match_screen.hud[1].base_view.inst.name() == "Mandalore"
+		and match_screen.hud[1].base_view._tex == ConquestGalaxy.supplied_planet("Mandalore"), "Local command uses the planet's Sabacc base art")
+	var match_time: float = Conquest.run.state["time"]
+	await _wait(0.45)
+	check(is_equal_approx(match_time, float(Conquest.run.state["time"])), "The galaxy pauses during a player card battle")
 	check(match_screen.m.players[0].base.max_hp() == 30 and match_screen.m.players[0].base.name() == "Luke Skywalker",
 		"The match HUD uses 30 HP command instead of a base card")
 	await _wait_for_conquest_turn(match_screen)
@@ -379,7 +485,8 @@ func _test_conquest() -> void:
 		check(task["world"] == "Yavin" and not task["retreating"], "The fleet arrives back at its departure world")
 		screen._selected = "Mandalore"
 		screen._refresh()
-		await _click(screen._orders)
+		await _conquest_drag_commander(screen, "Mandalore", true)
+		check(task["route"] == ["Mandalore"], "A touch drag sends the commander to the destination")
 		task["arrival"] = Conquest.run.state["time"]
 		await _wait(0.55)
 		await _click(screen._battle)
@@ -436,10 +543,41 @@ func _test_conquest() -> void:
 	Conquest.run.state["worlds"]["Mandalore"]["owner"] = -1
 	check(Conquest.load_slot(1) and Conquest.run.state["worlds"]["Mandalore"]["owner"] == 1,
 		"Loading restores the saved map and overwrites only the autosave")
+	var run := Conquest.run
+	run._begin_battle(0, "Corellia")
+	var bot_battle: String = run.state["battles"].keys()[0]
+	run.tick(149.0)
+	for step in 24:
+		Conquest._step_bot_battles()
+	check(run.state["battles"].has(bot_battle), "A simulated battle cannot resolve before two and a half minutes")
+	run.tick(1.1)
+	Conquest._step_bot_battles()
+	check(not run.state["battles"].has(bot_battle), "The simulated battle resolves at its deadline")
 	await _test_conquest_duel()
 
 
+func _conquest_drag_commander(screen: Control, world: String, touch := false) -> void:
+	var map: Control = screen._map
+	var task := Conquest.run.fleet(1)
+	var commander: Vector2 = map._fleet_placement(1, task, 0)[1]
+	var destination: Vector2 = ConquestGalaxy.WORLDS[world]
+	map._set_offset(map.camera_center() - (commander + destination) * 0.5 * map.zoom)
+	var start: Vector2 = map.get_global_transform() * (commander * map.zoom + map.camera_offset)
+	var finish: Vector2 = map.get_global_transform() * map.world_position(world)
+	if touch:
+		_conquest_touch(0, start, true)
+		var motion := InputEventScreenDrag.new()
+		motion.index = 0
+		motion.position = finish
+		get_viewport().push_input(motion, true)
+		_conquest_touch(0, finish, false)
+	else:
+		await _drag(start, finish)
+	await _wait(0.2)
+
+
 func _test_conquest_duel() -> void:
+	Save.unlock(["JTL_012"])
 	Conquest.start(1, 32, "JTL_012")
 	var run := Conquest.run
 	for side in run.state["factions"]:
@@ -447,7 +585,7 @@ func _test_conquest_duel() -> void:
 	await _go("conquest")
 	var map: Control = get_tree().current_scene._map
 	var positions: Dictionary = map._planet_icon_centers
-	check(positions.size() == 10, "All ten special worlds reserve a spot above their planet")
+	check(positions.size() == run.state["worlds"].size(), "Every world reserves an anchored emblem spot before its ownership changes")
 	var markers_clear := true
 	for world in positions:
 		var center: Vector2 = positions[world]
@@ -468,8 +606,16 @@ func _test_conquest_duel() -> void:
 	run.fleet(0)["cards"] = ["SOR_128", "SOR_128", "SOR_128", "ASH_143", "ASH_143", "ASH_143", "SOR_046", "SOR_046", "SOR_046"]
 	run._begin_battle(0, "Yavin")
 	Conquest.persist()
-	Conquest.play_battle(run.player_battle())
-	await _wait(0.8)
+	var incoming := run.incoming_attack()
+	var alert := get_tree().current_scene._attack_alert as Control
+	check(alert != null and _button(alert, "Concede planet") != null and _button(alert, "Hold out") != null,
+		"An incoming attack opens the immediate-response prompt")
+	var paused_time: float = run.state["time"]
+	await _wait(0.5)
+	check(is_equal_approx(paused_time, float(run.state["time"])) and run.incoming_attack() == incoming,
+		"The galaxy waits for the player to respond to the attack")
+	if alert:
+		await _click(_button(alert, "Defend planet"))
 	var battle := get_tree().current_scene
 	check(battle.get("m") is Match, "A fleet battle opens the live match board")
 	if not battle.get("m") is Match:
@@ -774,13 +920,16 @@ func _test_sabacc_war() -> void:
 	var menu := get_tree().current_scene
 	check(_button(menu, "Sabacc War").disabled, "New accounts see a locked Sabacc War option")
 	await _shot("mini-games-locked")
+	Save.clear_chapter("ep1_ch1_naboo")
+	await _go("mini_games")
+	check(_button(get_tree().current_scene, "Sabacc War").disabled, "Episode I Chapter 1 does not unlock Sabacc War")
 	Save.clear_chapter(war.UNLOCK_CHAPTER)
 	var progress := Progression.state()
 	progress["sabacc_war"] = {"decks": [[8, 2, 3, 4, 6, 1, 5, 7], [7, 1, 2, 3, 4, 6, 5, 8]], "shuffle": 1}
 	Save.data["credits"] = 20
 	await _go("mini_games")
 	menu = get_tree().current_scene
-	check(not _button(menu, "Sabacc War").disabled, "Episode I Chapter 1 unlocks the standalone table")
+	check(not _button(menu, "Sabacc War").disabled, "Episode IV Chapter 1 unlocks the standalone table")
 	Sabacc.settings["music_enabled"] = true
 	Music._apply()
 	var old_track := Music.current_path

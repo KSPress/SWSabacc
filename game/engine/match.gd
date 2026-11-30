@@ -118,19 +118,23 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 			ps.support_leader.zone = "leader"
 		for leader in ps.leaders():
 			_apply_leader_mods(leader, pc.get("leader_mods", {}).get(leader.id, []))
-		if rules.name == "conquest":
+		if int(pc.get("command_hp", 0)) > 0:
 			if ps.leader:
 				ps.base = ps.leader
 			else:
 				var command_id := "CONQUEST_COMMAND_%d" % i
 				ps.base = _register_inst(command_id, {"name": pc.get("command_name", "Local command"), "type": "base",
-					"hp": int(pc["command_hp"]), "conquest_command": true}, i)
+					"hp": int(pc["command_hp"]), "conquest_command": true, "command_world": pc.get("command_world", ""),
+					"art": pc.get("command_art", "")}, i)
 			ps.base.command_hp = int(pc["command_hp"])
 			ps.base.command_shields = int(pc.get("command_shields", 0))
 			if ps.leader:
 				ps.leader.deployed = true
-				var arena := ps.leader.arena()
+				ps.leader.epic_used = true
+				var arena := arena_for(ps.leader)
 				_put_in_play(ps.leader, arena if arena in rules.arenas else str(rules.arenas[0]), false, false)
+				if pc.get("opening_leader_shield", false):
+					attach_token(ps.leader, "shield")
 			else:
 				ps.base.zone = "base"
 		else:
@@ -212,10 +216,9 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		seq.append({"op": "_setup_resources", "p": p, "n": rules.starting_resources})
 		if int(pcs[p].get("extra_resources", 0)) > 0:
 			seq.append({"op": "_deck_to_resources", "p": p, "n": int(pcs[p]["extra_resources"])})
-	if rules.name == "conquest":
-		for p in [initiative, 1 - initiative]:
-			if players[p].base.is_commander():
-				seq.append({"op": "_command_deployed", "p": p})
+	for p in [initiative, 1 - initiative]:
+		if players[p].base.is_commander():
+			seq.append({"op": "_command_deployed", "p": p})
 	seq.append({"op": "_start_action"})
 	push_frame(seq, {"ctl": initiative})
 	pump()
@@ -226,6 +229,22 @@ func _new_inst(cid: String, owner_idx: int) -> CardInst:
 	if data.is_empty():
 		data = {"id": cid, "name": cid, "type": "unit", "power": 1, "hp": 1, "cost": 1, "text": "MISSING CARD DATA", "implemented": "manual"}
 	return _register_inst(cid, data, owner_idx)
+
+
+func succeed_commander(outgoing: CardInst, id: String) -> void:
+	var player: PlayerState = players[outgoing.controller]
+	var successor := _new_inst(id, player.index)
+	successor.command_hp = outgoing.command_hp
+	successor.damage = mini(outgoing.damage, successor.command_hp - 1)
+	successor.deployed = true
+	successor.epic_used = true
+	player.base = successor
+	player.leader = successor
+	var arena := outgoing.zone
+	outgoing.command_hp = 0
+	defeat(outgoing)
+	_put_in_play(successor, arena, false, false)
+	_notify_leader_deployed(player.index, successor, true)
 
 
 func _register_inst(cid: String, data: Dictionary, owner_idx: int) -> CardInst:
@@ -1199,7 +1218,8 @@ func _state_based() -> bool:
 			for p in 2:
 				if dead[p] and players[p].leader:
 					_record_roster_loss(players[p].leader)
-		set_winner(2 if dead[0] and dead[1] else (1 if dead[0] else 0), "command defeated" if rules.name == "conquest" else "base destroyed")
+		var command: bool = (dead[0] and players[0].base.is_commander()) or (dead[1] and players[1].base.is_commander())
+		set_winner(2 if dead[0] and dead[1] else (1 if dead[0] else 0), "command defeated" if command or rules.name == "conquest" else "base destroyed")
 		return true
 	var w := objective.check(self)
 	if w >= 0:

@@ -13,7 +13,7 @@ signal inspect(id: String, rect: Rect2, inst: CardInst)
 
 var player_idx := 0
 var friendly := true
-var conquest := false
+var campaign := false
 var base_view: BaseView
 var leader_view: LeaderView
 var res_view: ResourceView
@@ -62,9 +62,9 @@ func _ready() -> void:
 	add_child(res_view)
 	info = UIKit.fit_label(UIKit.label("", 16, Sabacc.C_DIM))
 	add_child(info)
-	if conquest:
-		_credit_tokens = UIKit.credit_label("", true, 16)
-		add_child(_credit_tokens)
+	_credit_tokens = UIKit.credit_label("", true, 28, TableTokens.texture("credit"))
+	_credit_tokens.tooltip_text = "Credit tokens"
+	add_child(_credit_tokens)
 	deck_back = TextureRect.new()
 	deck_back.texture = Cosmetics.texture("cardback") if friendly else Art.card_back
 	deck_back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -79,9 +79,9 @@ func _ready() -> void:
 func bind(ps: PlayerState) -> void:
 	_ps = ps
 	var commander := ps.base.is_commander()
-	base_view.visible = not commander
 	leader_view.visible = not commander and ps.leader != null
 	if not commander:
+		base_view.campaign_command = campaign
 		base_view.set_base(ps.base)
 		leader_view.set_leader(ps.leader)
 	refresh()
@@ -90,6 +90,7 @@ func bind(ps: PlayerState) -> void:
 func refresh() -> void:
 	if _ps == null:
 		return
+	base_view.visible = command_token() == null
 	base_view.queue_redraw()
 	var upgrades: Array = _ps.base.upgrades
 	fortification_tab.visible = not _ps.base.is_commander() and not upgrades.is_empty()
@@ -108,11 +109,20 @@ func refresh() -> void:
 	res_view.ready_n = _ps.ready_resources()
 	res_view.total = _ps.resources.size()
 	res_view.queue_redraw()
-	info.text = "Deck %d   Hand %d   Discard %d%s" % [_ps.deck.size(), _ps.hand.size(), _ps.discard.size(),
-		"   Credits %d" % _ps.credits if not conquest and _ps.credits > 0 else ""]
+	info.text = "Deck %d   Hand %d   Discard %d" % [_ps.deck.size(), _ps.hand.size(), _ps.discard.size()]
 	if _credit_tokens:
 		_credit_tokens.visible = _ps.credits > 0
 		_credit_tokens.get_node("Amount").text = str(_ps.credits)
+
+
+func command_token() -> CardInst:
+	if _ps.base.is_commander():
+		return _ps.base
+	if campaign:
+		for unit in _ps.units:
+			if unit.flags.get("campaign_commander_display", false):
+				return unit
+	return null
 
 
 func arrange(r: Rect2, horizontal: bool) -> void:
@@ -149,12 +159,12 @@ func arrange(r: Rect2, horizontal: bool) -> void:
 		info.size.x = maxf(20, w - 82)
 	fortification_tab.position = base_view.position + Vector2(3, 3)
 	fortification_tab.size = Vector2(maxf(40, base_view.size.x - 6), 26)
-	if _ps and _ps.base.is_commander():
+	if _ps and (_ps.base.is_commander() or (campaign and not _ps.leader)):
 		# The deployed commander occupies one slot, using the space of both old tiles.
 		base_view.position = Vector2.ZERO
 		base_view.size = Vector2(res_view.position.x - 16.0, r.size.y - 22.0) if horizontal else Vector2(r.size.x, r.size.y * 0.70)
 	if _credit_tokens:
-		_credit_tokens.position = res_view.position - Vector2(0, 20) if not horizontal else info.position + Vector2(0, 25)
+		_credit_tokens.position = info.position + Vector2(0, 22) if horizontal else res_view.position - Vector2(0, 28)
 		_credit_tokens.position = _credit_tokens.position.max(Vector2.ZERO)
 	leader_view.queue_redraw()
 	base_view.queue_redraw()
@@ -183,6 +193,7 @@ class BaseView extends Control:
 	signal inspect
 	var inst: CardInst
 	var friendly := true
+	var campaign_command := false
 	var targetable := false:
 		set(v):
 			targetable = v
@@ -199,11 +210,13 @@ class BaseView extends Control:
 
 	func set_base(b: CardInst) -> void:
 		inst = b
+		var world: String = b.data.get("command_world", "")
 		var art: String = b.data.get("art", b.id)
-		if not b.data.get("conquest_command", false):
-			var t := Art.request(art, func(tx): _tex = tx; queue_redraw())
-			if t:
-				_tex = t
+		_tex = ConquestGalaxy.supplied_planet(world) if not world.is_empty() else null
+		if not _tex and not world.is_empty() and ConquestGalaxy.LEGACY_ORBITAL_ART.has(world):
+			_tex = Art.ui_texture("planets/" + ConquestGalaxy.LEGACY_ORBITAL_ART[world])
+		if not _tex and not art.is_empty():
+			_tex = Art.request(art, func(tx): _tex = tx; queue_redraw())
 		_shown_hp = b.remaining_hp()
 
 	func _process(dt: float) -> void:
@@ -236,6 +249,9 @@ class BaseView extends Control:
 			return
 		var r := Rect2(Vector2.ZERO, size)
 		var side := Appearance.color_at(1) if friendly else Sabacc.C_EMPIRE
+		if campaign_command or inst.data.get("conquest_command", false):
+			_draw_local_command(r, side)
+			return
 		if targetable:
 			var k := 0.5 + 0.5 * sin(_t * 5.0)
 			draw_rect(r.grow(5 + k * 3), Color(Sabacc.C_EMPIRE, 0.5 + 0.4 * k), false, 4.0)
@@ -284,6 +300,26 @@ class BaseView extends Control:
 			nm += " · %d SH" % inst.command_shields
 		UIKit.draw_fit(self, Sabacc.font_title, Vector2(name_x, r.size.y - 22), nm.to_upper(), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - name_x - 8, int(clampf(r.size.y * 0.16, 12, 20)), Sabacc.C_TEXT)
 		_light_overlay()
+
+	func _draw_local_command(rect: Rect2, accent: Color) -> void:
+		var face := rect.grow(-4.0)
+		var outline := UnitToken.silhouette(face)
+		draw_colored_polygon(outline, Color("#142031"))
+		if _tex and _tex != Art.placeholder:
+			var uv := UnitToken.ART_UV if campaign_command else Rect2(0, 0, 1, 1)
+			UnitToken.draw_art(self, face, outline, _tex, Color("#b8ccde"), uv)
+		if targetable:
+			UnitToken.draw_outline(self, outline, Color(Sabacc.C_EMPIRE, 0.7 + sin(_t * 5.0) * 0.3), 4.0)
+		if _flash > 0.0:
+			draw_colored_polygon(outline, Color(1.0, 0.2, 0.1, _flash * 0.45))
+		UnitToken.draw_face_frame(self, outline, accent, 0.85)
+		var width := face.size.x - 24.0
+		var name_at := Vector2(face.position.x + 12.0, face.get_center().y - 4.0)
+		UIKit.draw_fit(self, Sabacc.font_title, name_at, inst.name(), HORIZONTAL_ALIGNMENT_CENTER, width, 17, Sabacc.C_TEXT)
+		var health := "%d / %d" % [roundi(_shown_hp), inst.max_hp()]
+		if inst.command_shields:
+			health += " · %d SH" % inst.command_shields
+		UIKit.draw_fit(self, Sabacc.font_body, name_at + Vector2(0, 19), health, HORIZONTAL_ALIGNMENT_CENTER, width, 16, Sabacc.C_TEXT)
 
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseMotion and friendly and _press_t >= 0.0:

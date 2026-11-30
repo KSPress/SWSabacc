@@ -162,13 +162,13 @@ static func fit_label(l: Label) -> Label:
 const CREDIT_SYMBOL := preload("res://ui/kit/credit_symbol.png")
 
 
-static func credit_label(text: String, trailing := false, dimension := 28) -> HBoxContainer:
+static func credit_label(text: String, trailing := false, dimension := 28, texture: Texture2D = CREDIT_SYMBOL) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
-	icon.texture = CREDIT_SYMBOL
+	icon.texture = texture
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size = Vector2(dimension, dimension)

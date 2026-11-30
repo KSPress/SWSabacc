@@ -383,6 +383,7 @@
           "type": "boss",
           "enemy": {
             "name": "Darth Maul",
+            "commander_unit": "TWI_135",
             "hp": 24,
             "deck": [
               "LOF_209",
@@ -632,6 +633,7 @@
           "type": "boss",
           "enemy": {
             "name": "Trade Federation and Darth Maul",
+            "commander_unit": "TWI_135",
             "hp": 30,
             "deck": [
               "TWI_229",

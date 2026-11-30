@@ -74,7 +74,8 @@ func _accent(index: int = 0) -> Color:
 	return Color("a9afbd") if aspect == "villainy" else Sabacc.aspect_color(aspect).lightened(0.12)
 
 
-static func open(host: Node, id: String, from_rect := Rect2(), p_inst: CardInst = null) -> InspectOverlay:
+static func open(host: Node, id: String, from_rect := Rect2(), p_inst: CardInst = null,
+		confirm_text := "", confirm := Callable()) -> InspectOverlay:
 	var overlay := InspectOverlay.new()
 	overlay._id = id
 	overlay._inst = p_inst
@@ -84,6 +85,12 @@ static func open(host: Node, id: String, from_rect := Rect2(), p_inst: CardInst 
 	host.add_child(layer)
 	layer.add_child(overlay)
 	overlay._build(from_rect)
+	if confirm.is_valid():
+		var button := SabaccButton.make(confirm_text, SabaccButton.Style.GOLD)
+		button.pressed.connect(func():
+			overlay.close_overlay()
+			confirm.call())
+		overlay._actions.add_child(button)
 	return overlay
 
 

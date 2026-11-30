@@ -103,7 +103,7 @@ func _exit_tree() -> void:
 
 func _can_enter() -> bool:
 	if _chapter_id.is_empty():
-		return War.UNLOCK_CHAPTER in Save.data["campaign"]["cleared"]
+		return Save.is_cleared(War.UNLOCK_CHAPTER)
 	if _run.get("chapter", "") != _chapter_id or _run.get("status", "") != "active" or _node_id != "cantina_war":
 		return false
 	var route := CampaignRun.route(CardDB.chapter(_chapter_id), _run)

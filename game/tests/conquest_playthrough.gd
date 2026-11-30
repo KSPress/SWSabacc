@@ -39,6 +39,8 @@ func play(size: int, player: int, seed_value: int, leader: String) -> bool:
 				break
 			var encounter: Dictionary = run.state["battles"][key]
 			var human := player in [int(encounter["attacker"]), int(encounter["defender"])]
+			if not human and float(run.state["time"]) < float(encounter["resolve_at"]):
+				continue
 			var config := run.battle_config(key, human)
 			config["players"][0]["ai"] = true
 			var battle := Match.new()

@@ -1010,6 +1010,7 @@
           "type": "boss",
           "enemy": {
             "name": "Darth Vader and the Imperial Guard",
+            "commander_unit": "ASH_243",
             "hp": 30,
             "deck": [
               "SOR_128",

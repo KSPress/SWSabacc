@@ -24,8 +24,8 @@ func build() -> void:
 	image.custom_minimum_size.y = 218
 	_options.add_child(image)
 
-	var unlocked: bool = War.UNLOCK_CHAPTER in Save.data["campaign"]["cleared"]
-	var prompt := "Play for account credits at the Cantina." if unlocked else "Clear Episode I, Chapter 1 · The Invasion of Naboo to unlock."
+	var unlocked := Save.is_cleared(War.UNLOCK_CHAPTER)
+	var prompt := "Play for account credits at the Cantina." if unlocked else "Clear Episode IV, Chapter 1 to unlock."
 	var hint := UIKit.label(prompt, 21, Sabacc.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_options.add_child(hint)

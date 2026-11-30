@@ -1,6 +1,8 @@
 extends Control
 
 signal world_selected(world: String)
+signal fleet_selected(index: int)
+signal fleet_dropped(index: int, world: String)
 
 const GALAXY := preload("res://engine/conquest_galaxy.gd")
 const MAP := preload("res://assets/branding/galactic_map.jpg")
@@ -15,6 +17,7 @@ const DRAG_THRESHOLD := 7.0
 const MARKER_TEXTURE_SIZE := 128
 const PLANET_ICON_SIZE := 30.0
 const FLEET_FACE_SCALE := 0.45
+const FLEET_OFFSETS := [Vector2(-56, -29), Vector2(56, -29), Vector2(-56, 25), Vector2(56, 25), Vector2(0, -76)]
 const MAP_BACKGROUND := Color("#07111e")
 const MAP_IMAGE_INSET := 6.0
 const MAP_EDGE_FADE := 36.0
@@ -30,6 +33,8 @@ var _moved := false
 var _pointer_origin := Vector2.ZERO
 var _pan_origin := Vector2.ZERO
 var _touches := {}
+var _drag_fleet := -1
+var _drag_position := Vector2.ZERO
 var _leaders := {}
 var _planet_art := {}
 var _symbols := {}
@@ -70,17 +75,25 @@ func _arrange_planet_icons() -> void:
 		var radius := _planet_radius(world)
 		occupied.append(Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).grow(2))
 		occupied.append(_world_label_rect(world).grow(2))
-	for world in run.state["worlds"]:
-		if GALAXY.planet_icon(world, -1).is_empty():
-			continue
+	var worlds: Array = run.state["worlds"].keys()
+	var special := worlds.filter(func(world): return not GALAXY.planet_icon(world, -1).is_empty())
+	for world in special + worlds.filter(func(world): return world not in special):
 		var at: Vector2 = GALAXY.WORLDS[world]
 		var center := at - Vector2(0, _planet_radius(world) + 7.0 + PLANET_ICON_SIZE / 2.0)
 		var border := Vector2.ONE * (PLANET_ICON_SIZE + 6.0)
 		var badge := Rect2(center - border / 2.0, border)
-		for offset in [0.0, 24.0, -24.0, 42.0, -42.0]:
-			badge.position.x = center.x + offset - border.x / 2.0
-			if not occupied.any(func(rect): return rect.intersects(badge)):
+		var tier := 0
+		while true:
+			badge.position.y = center.y - border.y / 2.0 - tier * 20.0
+			var found := false
+			for offset in [0.0, 24.0, -24.0, 42.0, -42.0]:
+				badge.position.x = center.x + offset - border.x / 2.0
+				if not occupied.any(func(rect): return rect.intersects(badge)):
+					found = true
+					break
+			if found:
 				break
+			tier += 1
 		_planet_icon_centers[world] = badge.get_center()
 		occupied.append(badge)
 		_world_bounds = _world_bounds.merge(badge)
@@ -92,6 +105,17 @@ func _planet_radius(world: String) -> float:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if (_pointer_down or not _touches.is_empty()) and not run.incoming_attack().is_empty():
+		_pointer_down = false
+		_touches.clear()
+		_drag_fleet = -1
+		mouse_default_cursor_shape = Control.CURSOR_DRAG
+	if _drag_fleet >= 0 and _moved and _camera_region.has_point(_drag_position):
+		var inset := _camera_region.grow(-32.0)
+		if inset.has_area():
+			var edge := _drag_position - _drag_position.clamp(inset.position, inset.end)
+			if not edge.is_zero_approx():
+				_set_offset(camera_offset - edge * delta * 8.0)
 	_marker.visible = not selected.is_empty()
 	if _marker.visible:
 		_marker.scale = Vector2.ONE * 0.42 * zoom
@@ -141,8 +165,23 @@ func _draw() -> void:
 				draw_polyline(points, Color(tint, 0.52), 1.5, true)
 	for name in worlds:
 		_draw_world(name, worlds[name])
+	for battle in run.state["battles"].values():
+		var world: String = battle["world"]
+		if not run.visible_to(faction, world) and not faction in [int(battle["attacker"]), int(battle["defender"])]:
+			continue
+		var radius := _planet_radius(world) + 7.0
+		var at: Vector2 = GALAXY.WORLDS[world]
+		var progress := 1.0
+		if battle.has("resolve_at"):
+			progress = clampf((float(battle["resolve_at"]) - float(run.state["time"])) / ConquestRun.BOT_BATTLE_TIME, 0.0, 1.0)
+		draw_arc(at, radius, -PI / 2.0, TAU * progress - PI / 2.0, 28, Color(Sabacc.C_EMPIRE, 0.8), 2.3, true)
 	for name in _planet_icon_centers:
 		var owner := int(worlds[name]["owner"])
+		var symbol := GALAXY.planet_icon(name, -1)
+		if symbol.is_empty():
+			if owner < 0:
+				continue
+			symbol = GALAXY.FACTION_ICONS[owner]
 		var identity := GALAXY.territory_identity(name, owner)
 		var center: Vector2 = _planet_icon_centers[name]
 		var planet: Vector2 = GALAXY.WORLDS[name]
@@ -152,7 +191,7 @@ func _draw() -> void:
 		draw_line(planet + direction * (_planet_radius(name) + 2), center - direction * border, Color(tint, 0.7), 1.5, true)
 		draw_circle(center, border, Color("#091723"), true, -1.0, true)
 		draw_arc(center, border, 0, TAU, 32, Color(tint, 0.5), 1.0, true)
-		_draw_symbol(GALAXY.planet_icon(name, owner), center, tint, _icon_phase(planet), PLANET_ICON_SIZE)
+		_draw_symbol(symbol, center, tint, _icon_phase(planet), PLANET_ICON_SIZE)
 	for owner in GALAXY.FACTIONS.size():
 		for index in run.fleets(owner).size():
 			var task := run.fleet(owner, index)
@@ -173,6 +212,12 @@ func _draw() -> void:
 			draw_arc(at, 6.0, 0, TAU, 8, Color("#b8ffe6"), 1.5, true)
 	for world in worlds:
 		_draw_world_label(world)
+	if _drag_fleet >= 0 and _moved:
+		var goal := _world_at((_drag_position - camera_offset) / zoom)
+		if not goal.is_empty() and run.can_order(faction, goal, _drag_fleet):
+			draw_arc(GALAXY.WORLDS[goal], _planet_radius(goal) + 9, 0, TAU, 32, Sabacc.C_GOLD, 2.0, true)
+		var task := run.fleet(faction, _drag_fleet)
+		_draw_commander(faction, task, (_drag_position - camera_offset) / zoom, 1.0)
 
 
 func _fade_chart_edge(start: Vector2, end: Vector2, direction: Vector2) -> void:
@@ -197,15 +242,6 @@ func _draw_world(name: String, world: Dictionary) -> void:
 		draw_circle(at, 5, Color("#071723"))
 		draw_circle(at, 2.5, Color("#edfaff"))
 	draw_arc(at, radius + 1.0, 0, TAU, 28, tint, 1.4, true)
-	var symbol_id := GALAXY.territory_icon(name, owner)
-	if symbol_id.is_empty() or _planet_icon_centers.has(name):
-		return
-	var phase := _icon_phase(at)
-	var orbit_radius := radius + 8.0
-	var orbit := at + Vector2.from_angle(phase) * orbit_radius
-	draw_arc(at, orbit_radius, 0, TAU, 28, Color(tint, 0.32), 1.0, true)
-	draw_circle(orbit, 10, Color("#091723"))
-	_draw_symbol(symbol_id, orbit, tint, phase, 16.0)
 
 
 func _icon_phase(at: Vector2) -> float:
@@ -253,28 +289,42 @@ func _traveler_at(task: Dictionary) -> Vector2:
 	return GALAXY.WORLDS[task["world"]]
 
 
-func _draw_fleet(faction: int, task: Dictionary, index: int) -> void:
+func _fleet_placement(faction: int, task: Dictionary, index: int) -> Array:
 	var node := _traveler_at(task)
 	if not task["engagement"].is_empty():
 		var battle: Dictionary = run.state["battles"].get(task["engagement"], {})
 		if not battle.is_empty():
 			node = GALAXY.WORLDS[battle["world"]]
-	var offset := Vector2(-56 if faction != 2 else 56, -29 - index * 44)
+	var offset: Vector2 = FLEET_OFFSETS[mini(index, FLEET_OFFSETS.size() - 1)]
+	if faction == 2:
+		offset.x = -offset.x
 	if not task["engagement"].is_empty():
 		# Separate the fleets when they share an attack site.
 		offset = [Vector2(56, -28), Vector2(-56, -28), Vector2(0, -62)][faction]
-	var center := node + offset
+	return [node, node + offset]
+
+
+func _draw_fleet(faction: int, task: Dictionary, index: int) -> void:
+	var placement := _fleet_placement(faction, task, index)
+	var node: Vector2 = placement[0]
+	var center: Vector2 = placement[1]
 	var color: Color = GALAXY.FACTIONS[faction]["color"]
 	draw_line(node, center, Color(color, 0.62), 1.2, true)
+	var opacity := 0.36 if faction == int(run.state["player"]) and index == _drag_fleet and _moved else 1.0
+	_draw_commander(faction, task, center, opacity, center.x < node.x)
+
+
+func _draw_commander(faction: int, task: Dictionary, center: Vector2, opacity: float, badge_left := false) -> void:
+	var color := Color(GALAXY.FACTIONS[faction]["color"], opacity)
 	var dimensions := UnitToken.FACE.size * FLEET_FACE_SCALE
 	var face := Rect2(center - dimensions * 0.5, dimensions)
 	var shape := UnitToken.silhouette(face)
 	var id: String = task["leader"] if task["leader_alive"] else ""
 	var aspects: Array = CardDB.card(id).get("aspects", [])
 	UnitToken.draw_alignment_edge(self, shape, aspects, FLEET_FACE_SCALE)
-	UnitToken.draw_art(self, face, shape, _deployed_leader_art(id), Color.WHITE, UnitToken.ART_UV)
+	UnitToken.draw_art(self, face, shape, _deployed_leader_art(id), Color(Color.WHITE, opacity), UnitToken.ART_UV)
 	UnitToken.draw_face_frame(self, shape, color, FLEET_FACE_SCALE)
-	var badge_side := -1.0 if offset.x < 0.0 else 1.0
+	var badge_side := -1.0 if badge_left else 1.0
 	var badge := center + Vector2(dimensions.x * 0.44 * badge_side, dimensions.y * 0.30)
 	draw_circle(badge, 9.5, Color("#0a1928"))
 	draw_arc(badge, 9.5, 0.0, TAU, 20, color, 1.0, true)
@@ -375,25 +425,47 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_pointer_down = true
-			_moved = false
-			_pointer_origin = event.position
-			_pan_origin = camera_offset
+			_begin_pointer(event.position)
 			mouse_default_cursor_shape = Control.CURSOR_MOVE
 		elif _pointer_down:
 			_pointer_down = false
 			mouse_default_cursor_shape = Control.CURSOR_DRAG
-			if not _moved:
-				_pick((event.position - camera_offset) / zoom)
+			_end_pointer(event.position)
 		accept_event()
 	elif event is InputEventMouseMotion and _pointer_down:
 		_pan_pointer(event.position)
 		accept_event()
 
 
+func _begin_pointer(point: Vector2) -> void:
+	_moved = false
+	_pointer_origin = point
+	_pan_origin = camera_offset
+	_drag_fleet = _fleet_at(point)
+	_drag_position = point
+
+
+func _end_pointer(point: Vector2, canceled := false) -> void:
+	var index := _drag_fleet
+	_drag_fleet = -1
+	if canceled:
+		return
+	var world := _world_at((point - camera_offset) / zoom)
+	if index >= 0:
+		if _moved and not world.is_empty():
+			fleet_dropped.emit(index, world)
+		elif not _moved:
+			fleet_selected.emit(index)
+	elif not _moved and not world.is_empty():
+		world_selected.emit(world)
+
+
 func _pan_pointer(point: Vector2) -> void:
 	var movement := point - _pointer_origin
 	_moved = _moved or movement.length() > DRAG_THRESHOLD
-	if _moved:
+	if _drag_fleet >= 0:
+		_drag_position = point
+	elif _moved:
 		_set_offset(_pan_origin + movement)
 
 
@@ -401,14 +473,13 @@ func _touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		_touches[event.index] = event.position
 		if _touches.size() == 1:
-			_pointer_origin = event.position
-			_pan_origin = camera_offset
-			_moved = false
+			_begin_pointer(event.position)
 		else:
+			_drag_fleet = -1
 			_moved = true
 	elif _touches.erase(event.index):
-		if _touches.is_empty() and not _moved and not event.canceled:
-			_pick((event.position - camera_offset) / zoom)
+		if _touches.is_empty():
+			_end_pointer(event.position, event.canceled)
 		elif _touches.size() == 1:
 			_pointer_origin = _touches.values()[0]
 			_pan_origin = camera_offset
@@ -431,7 +502,21 @@ func _touch_drag(index: int, point: Vector2) -> void:
 		zoom_at(point.distance_to(other) / distance, (old + other) * 0.5, (point + other) * 0.5)
 
 
-func _pick(point: Vector2) -> void:
+func _fleet_at(point: Vector2) -> int:
+	var faction := int(run.state["player"])
+	var tasks := run.fleets(faction)
+	for index in range(tasks.size() - 1, -1, -1):
+		var task: Dictionary = tasks[index]
+		if task["world"].is_empty():
+			continue
+		var center: Vector2 = _fleet_placement(faction, task, index)[1] * zoom + camera_offset
+		var dimensions := (UnitToken.FACE.size * FLEET_FACE_SCALE * zoom).max(Vector2(44, 36))
+		if Rect2(center - dimensions * 0.5, dimensions).has_point(point):
+			return index
+	return -1
+
+
+func _world_at(point: Vector2) -> String:
 	var closest := ""
 	var best := 23.0
 	for name in run.state["worlds"]:
@@ -439,5 +524,4 @@ func _pick(point: Vector2) -> void:
 		if distance < best:
 			closest = name
 			best = distance
-	if not closest.is_empty():
-		world_selected.emit(closest)
+	return closest

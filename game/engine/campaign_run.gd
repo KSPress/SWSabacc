@@ -171,7 +171,12 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 	deck = deck.filter(func(id): return id not in disabled)
 	for id in node.get("deploy_from_deck", []):
 		deck.erase(id)
-	var enemy_opening: Array = enemy.get("preplaced", []).duplicate()
+	var enemy_opening: Array = enemy.get("preplaced", []).duplicate(true)
+	var commander_unit: String = enemy.get("commander_unit", "")
+	for unit in enemy_opening:
+		if unit["id"] == commander_unit:
+			unit.get_or_add("flags", {})["campaign_commander_display"] = true
+			break
 	var player_opening: Array = node.get("player_preplaced", []).filter(func(unit): return unit["id"] not in disabled).duplicate(true)
 	var oil_bath_card: String = run.get("oil_bath_card", "")
 	if oil_bath_card in node.get("deploy_from_deck", []):
@@ -204,9 +209,8 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 			{
 				"name": "Rebel Alliance", "leader": run["leader"], "base": base_id,
 				"support_leader": run.get("support_leader", ""),
-				"deploy_leader_at_start": chapter.get("deploy_leader_at_start", false),
+				"command_hp": max_base_hp(run, chapter),
 				"opening_leader_shield": node.get("opening_leader_shield", false),
-				"opening_leader_hp": int(chapter.get("opening_leader_hp", 0)),
 				"deck": deck, "ai": false,
 				"base_hp": max_base_hp(run, chapter), "base_damage": int(run.get("base_damage", 0)),
 				"preplaced": player_opening,
@@ -222,6 +226,7 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 				"base": enemy.get("base", base_id), "deck": enemy.get("deck", []), "ai": true,
 				"profile": enemy.get("ai_profile", "tempo"), "hero_skin": enemy.get("hero_skin", ""),
 				"base_hp": enemy_base_hp(enemy, objective),
+				"command_hp": enemy_base_hp(enemy, objective) if node.get("type") == "boss" and not str(enemy.get("leader", "")).is_empty() else 0,
 				"preplaced": enemy_opening,
 			},
 		],

@@ -37,7 +37,13 @@ const ALARM := {
 	"effects": [{"op": "summon", "id": "SOR_128", "n": 1}],
 }
 
-const ALL := {"initiative": INITIATIVE, "blast": BLAST, "plan": PLAN, "krayt_call": KRAYT_CALL, "alarm": ALARM}
+const INTEL := {
+	"id": "intel", "name": "Intel", "icon": "intel", "side_claimable": "both",
+	"desc": PLAN["desc"], "effects": PLAN["effects"],
+}
+
+const ALL := {"initiative": INITIATIVE, "blast": BLAST, "plan": PLAN, "intel": INTEL,
+	"krayt_call": KRAYT_CALL, "alarm": ALARM}
 
 
 static func resolve(list: Array) -> Array:

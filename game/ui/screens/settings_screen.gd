@@ -36,7 +36,7 @@ func _commit_gm(enabled: bool) -> void:
 
 
 func build() -> void:
-	set_header("Settings")
+	set_header("Settings", Router.params.get("return_to", "menu"))
 	var scroll := TouchScroll.new()
 	scroll.name = "Scroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

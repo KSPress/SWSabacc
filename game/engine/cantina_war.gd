@@ -5,7 +5,7 @@ const BOOST := 7
 const TRUMP := 8
 const BACK := 9
 const DECK_SIZE := 8
-const UNLOCK_CHAPTER := "ep1_ch1_naboo"
+const UNLOCK_CHAPTER := "ep4_ch1_tatooine"
 
 
 static func deal(seed_value: int) -> Dictionary:

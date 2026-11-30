@@ -29,7 +29,7 @@ func _init() -> void:
 	check(run.fleet(0)["world"] == "Coruscant" and run.player_battle().is_empty(), "orders require travel time")
 	run.tick(1)
 	check(run.travel_progress(run.fleet(0)) > 0 and run.travel_progress(run.fleet(0)) < 1, "fleet moves along lane")
-	run.tick(20)
+	run.tick(21)
 	var key := run.player_battle()
 	check(not key.is_empty() and run.state["battles"][key]["world"] == "Corellia", "arrival creates an invasion battle")
 	check(not run.fleet(1)["route"].is_empty() and not run.fleet(2)["route"].is_empty(), "bots issue real-time travel orders")
@@ -99,7 +99,7 @@ func _init() -> void:
 
 	run = ConquestRun.start(lib, 0, 8, 87)
 	check(run.order(1, "Mandalore"), "bot can attack a neutral world")
-	run.tick(5)
+	run.tick(float(run.fleet(1)["arrival"]) + 0.1)
 	var ai_key: String = run.state["battles"].keys()[0]
 	m = Match.new()
 	m.setup(lib, run.battle_config(ai_key, false))
@@ -125,8 +125,90 @@ func _init() -> void:
 	test_kamino_commanders()
 	test_official_conquest_save()
 	test_final_capture()
+	test_attack_responses()
+	test_fleet_sales()
+	test_attack_reservations()
 	print("CONQUEST: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func test_attack_responses() -> void:
+	var run := ConquestRun.start(lib, 0, 8, 85)
+	for side in run.state["factions"]:
+		side["next_order"] = 9999
+	check(run.order(1, "Mandalore"), "A rival can send its fleet to a neutral world")
+	check(is_equal_approx(float(run.fleet(1)["arrival"]), run.travel_duration("Yavin", "Mandalore") / 0.75),
+		"Rival fleets travel at 75 percent speed")
+	run.tick(float(run.fleet(1)["arrival"]) + 0.1)
+	var bot_key: String = run.state["battles"].keys()[0]
+	var deadline: float = run.state["battles"][bot_key]["resolve_at"]
+	check(is_equal_approx(deadline - float(run.state["time"]), 150.0), "Rival battles reserve two and a half minutes")
+	run = ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
+	for side in run.state["factions"]:
+		side["next_order"] = 9999
+	check(is_equal_approx(run.state["battles"][bot_key]["resolve_at"], deadline), "A save retains the rival battle deadline")
+	run.state["worlds"]["Corellia"]["owner"] = 0
+	run.fleet(0)["world"] = "Corellia"
+	run._begin_battle(2, "Coruscant")
+	var attack := run.incoming_attack()
+	check(not attack.is_empty() and run.player_battle(true).is_empty(), "An incoming attack waits for a decision")
+	var cfg := run.battle_config(attack, true)
+	check(cfg["players"][0]["command_world"] == "Coruscant" and cfg["players"][0]["command_name"] == "Coruscant",
+		"A local defender represents the attacked world")
+	var original := run.holdout_reserves(attack).size()
+	check(run.hold_out(attack), "The player can hold out with reserves")
+	run.tick(9.9)
+	check(run.holdout_reserves(attack).size() == original, "The first reserve survives nine seconds")
+	run = ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
+	run.tick(0.2)
+	check(run.incoming_attack("holding") == attack and run.holdout_reserves(attack).size() == original - 1,
+		"A restored holdout loses exactly one reserve at the ten-second mark")
+	check(run.order(0, "Coruscant"), "A relief fleet can be sent to a contested friendly planet")
+	run.tick(float(run.fleet(0)["arrival"]) - float(run.state["time"]) + 0.1)
+	var siege: Dictionary = run.state["battles"][attack]
+	check(run.incoming_attack() == attack and siege["fleet_defense"] and run.fleet(0)["engagement"] == attack,
+		"Relief fleet reaches orbit and takes over defense")
+	check(run.concede_attack(attack) and int(run.state["worlds"]["Coruscant"]["owner"]) == 2
+		and not run.state["battles"].has(attack), "Conceding hands over the planet and clears the battle")
+
+	run = ConquestRun.start(lib, 0, 8, 85)
+	run.fleet(0)["world"] = "Corellia"
+	run.state["worlds"]["Coruscant"]["cards"].resize(1)
+	run._begin_battle(2, "Coruscant")
+	check(run.hold_out(run.incoming_attack()), "One reserve can hold out")
+	run.tick(10)
+	check(int(run.state["worlds"]["Coruscant"]["owner"]) == 2, "The last reserve's loss ends a holdout without a relief fleet")
+
+
+func test_fleet_sales() -> void:
+	var run := ConquestRun.start(lib, 0, 8, 85)
+	var task := run.fleet(0)
+	var card: String = task["cards"][0]
+	task["cards"] = [card, card]
+	task["training"]["opening"] = card
+	var starting_balance: int = run.state["factions"][0]["credits"]
+	check(run.sell_fleet_card(0, card) and task["cards"] == [card] and task["training"]["opening"] == card,
+		"A fleet sale removes one copy and preserves training on the remaining copy")
+	check(run.sell_fleet_card(0, card) and not run.sell_fleet_card(0, card) and not task["training"].has("opening")
+		and int(run.state["factions"][0]["credits"]) == starting_balance + run.sale_price(card) * 2,
+		"Selling the last copy pays once and clears its training")
+
+
+func test_attack_reservations() -> void:
+	var run := ConquestRun.start(lib, 0, 8, 85)
+	for side in run.state["factions"]:
+		side["next_order"] = 9999
+	run.state["worlds"]["Naboo"]["owner"] = 1
+	run.fleet(1)["world"] = "Naboo"
+	run.state["factions"][0]["extra_fleets"].append(run._new_fleet("Coruscant", ["SOR_128"], "HMW_007"))
+	check(run.order(0, "Corellia") and not run.order(0, "Corellia", 1) and not run.order(1, "Corellia"),
+		"A hostile destination is reserved by its first attacker across factions and fleet slots")
+	run.tick(float(run.fleet(0)["arrival"]) + 0.1)
+	check(run.state["battles"].size() == 1 and not run.order(1, "Corellia"), "The reservation persists throughout the battle")
+	run._begin_battle(1, "Corellia")
+	check(run.state["battles"].size() == 1 and run.fleet(1)["engagement"].is_empty(),
+		"Two fleets cannot start separate battles at the same planet")
+	check(run.concede() and not run.concede() and run.state["status"] == "conceded", "The campaign can be conceded once")
 
 
 func test_expanded_conquest() -> void:

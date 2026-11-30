@@ -111,7 +111,7 @@ func _build() -> void:
 	add_child(ui_layer)
 	for i in 2:
 		var h := SideHud.new(i, i == HUMAN)
-		h.conquest = params.get("mode") == "conquest"
+		h.campaign = params.get("mode") == "campaign"
 		ui_layer.add_child(h)
 		h.leader_pressed.connect(_on_leader_pressed)
 		h.base_pressed.connect(_on_base_pressed)
@@ -230,7 +230,7 @@ func _layout() -> void:
 	var vs := get_viewport_rect().size
 	portrait = vs.y >= vs.x
 	var has_commander: bool = m.players[HUMAN].base.is_commander()
-	var enemy_commander: bool = m.players[1].base.is_commander()
+	var enemy_commander: bool = m.players[1].base.is_commander() or hud[1].campaign
 	var command_h := clampf(vs.y * 0.17, 70, 212)
 	var command_w := minf(vs.x * 0.55, 340.0)
 	var arena_area: Rect2
@@ -296,19 +296,25 @@ func _layout() -> void:
 	var slot_size := Vector2(command_w, command_h - 6.0)
 	for p in 2:
 		_command_slots[p] = Rect2()
-		if not m.players[p].base.is_commander():
-			continue
 		var side: SideHud = hud[p]
+		var local_base: bool = side.campaign and not m.players[p].leader
+		if not m.players[p].base.is_commander() and not local_base:
+			continue
 		if not portrait:
 			_command_slots[p] = side.base_view.get_global_rect()
 			continue
 		_command_slots[p] = Rect2(Vector2(command_x, _hand_top - command_h if p == HUMAN else side.position.y + 4.0), slot_size)
+		if local_base:
+			side.base_view.position = _command_slots[p].position - side.position
+			side.base_view.size = slot_size
+			side.fortification_tab.position = side.base_view.position + Vector2(3, 3)
 		var rhs := _command_slots[p].end.x + 6.0 - side.position.x
 		var remaining := side.size.x - rhs
 		side.res_view.position = Vector2(rhs, 2)
 		side.res_view.size = Vector2(remaining, minf(48, command_h * 0.34))
 		side.info.position = Vector2(rhs, side.res_view.size.y + 4)
 		side.info.size.x = remaining
+		side._credit_tokens.position = side.info.position + Vector2(0, 22)
 	if retreat_btn:
 		var width := minf(command_x - 20, 150.0) if portrait else pass_btn.size.x
 		retreat_btn.custom_minimum_size = Vector2(width, 44)
@@ -426,13 +432,15 @@ func _arena_columns(rect: Rect2, count: int) -> int:
 
 
 func _arena_units(player: int, arena: String) -> Array:
-	return m.players[player].units_in(arena).filter(func(unit): return not unit.is_commander())
+	return m.players[player].units_in(arena).filter(
+		func(unit): return not unit.is_commander() and not unit.flags.get("campaign_commander_display", false))
 
 
 func _position_tokens(animate := true) -> void:
 	for p in 2:
-		var commander: UnitToken = tokens.get(m.players[p].base.uid)
-		if commander and commander.inst.is_commander():
+		var command: CardInst = hud[p].command_token()
+		var commander: UnitToken = tokens.get(command.uid) if command else null
+		if commander:
 			var slot := _command_slots[p]
 			var layers := commander.inst.upgrades.any(func(upgrade): return not upgrade.is_token)
 			var token_height := UnitToken.SIZE.y if layers else UnitToken.FACE.end.y + 8.0
@@ -957,7 +965,7 @@ func _rebuild_tray(legal: Array) -> void:
 			if a["a"] == "claim" and a["token"] == tk["id"]:
 				claimable = true
 		var claimed_by: int = m.tokens_claimed.get(tk["id"], -1)
-		var art := Art.ui_texture("tokens/" + str(tk["id"])) if tk["id"] in ["plan", "blast"] else null
+		var art := TableTokens.texture(tk["id"])
 		if art:
 			var tb := TableTokens.TokenButton.new()
 			tb.tex = art
@@ -1132,11 +1140,13 @@ func _on_token_pressed(tok: UnitToken) -> void:
 		return
 	var attacks := _legal_for(tok.inst.uid, "attack")
 	var abilities := _legal_for(tok.inst.uid, "ability")
+	var support: Array = []
 	if tok.inst.is_commander() and tok.inst.controller == HUMAN:
+		support = _support_options()
 		for upgrade in tok.inst.upgrades:
 			abilities.append_array(_legal_for(upgrade.uid, "ability"))
-	if not abilities.is_empty():
-		_unit_menu(tok, not attacks.is_empty(), abilities)
+	if not abilities.is_empty() or not support.is_empty():
+		_unit_menu(tok, not attacks.is_empty(), abilities, support)
 		return
 	if not attacks.is_empty():
 		_select_attacker(tok)
@@ -1283,12 +1293,18 @@ func _on_leader_pressed(h: SideHud) -> void:
 		InspectOverlay.open(self, l.id, h.leader_view.get_global_rect(), l)
 		return
 	var options := _leader_options(l)
-	var support: CardInst = m.players[HUMAN].support_leader
-	if support:
-		for option in _leader_options(support):
-			option[0] = "%s · %s" % [support.name(), option[0]]
-			options.append(option)
+	options.append_array(_support_options())
 	_popup_menu(h.leader_view.get_global_rect(), options)
+
+
+func _support_options() -> Array:
+	var support: CardInst = m.players[HUMAN].support_leader
+	if not support:
+		return []
+	var options := _leader_options(support)
+	for option in options:
+		option[0] = "%s · %s" % [support.name(), option[0]]
+	return options
 
 
 ## Every leader ability, usable ones first; others greyed with the reason.
@@ -1390,7 +1406,7 @@ func _on_resources_pressed(h: SideHud) -> void:
 	_popup_menu(h.res_view.get_global_rect(), opts)
 
 
-func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array) -> void:
+func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array, support := []) -> void:
 	var opts: Array = []
 	if can_attack:
 		opts.append(["Attack", {"select": tok.inst.uid}])
@@ -1399,6 +1415,7 @@ func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array) -> void:
 		var ab: Dictionary = source.abilities_with("action")[int(a["idx"])]
 		var label: String = ab.get("text", "Action")
 		opts.append([label if source == tok.inst else "%s · %s" % [source.name(), label], a])
+	opts.append_array(support)
 	opts.append(["Inspect", {"inspect": tok.inst.uid}])
 	_popup_menu(tok.get_global_rect(), opts)
 
