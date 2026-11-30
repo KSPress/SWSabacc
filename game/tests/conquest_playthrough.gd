@@ -120,7 +120,7 @@ func give_orders(run: ConquestRun, player: int) -> void:
 			if not fleet["leader_alive"]:
 				for source in planets:
 					if run.can_send_replacement(player, source, index):
-						run.send_replacement(player, source, index, run.eligible_commanders(player, source)[0])
+						run.send_replacement(player, source, index, run.replacement_commanders(player, source)[0])
 						break
 				continue
 			var opening_unit := ""

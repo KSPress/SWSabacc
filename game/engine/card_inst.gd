@@ -21,7 +21,9 @@ var controller := 0
 var zone := "deck"          # deck hand discard resource ground space base leader upgrade removed
 var exhausted := false
 var damage := 0
-var command_hp := 0         # Conquest command health before in-battle modifiers.
+var command_hp := 0         # Command health before in-battle modifiers.
+var command_power_restricted := false
+var command_power_bonus := 0
 var command_shields := 0
 var upgrades: Array = []    # CardInst attached to this unit
 # The unit owns its upgrades. A strong reference back to the unit forms a
@@ -468,7 +470,7 @@ func shield_count() -> int:
 
 
 func power(attacking := false) -> int:
-	var p := printed_power()
+	var p := (1 if command_power_restricted else printed_power()) + command_power_bonus
 	if abilities_with("constant").any(func(a): return a.get("flag") == "power_per_pilot"):
 		p += upgrades.filter(func(up): return up.is_pilot_upgrade()).size()
 	p += _continuous("p")

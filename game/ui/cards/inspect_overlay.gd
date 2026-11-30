@@ -461,6 +461,9 @@ func _make_panels() -> void:
 		_text(profile, "HP modifier: added to the attached unit's HP; the upgrade does not take damage itself." if kind == "upgrade" else ("HP: damage this base can sustain before you lose." if kind == "base" else "HP: damage capacity. A unit with damage equal to or above its current HP is defeated."), Sabacc.C_DIM)
 	if commander:
 		_text(profile, "Deployed from the start. Defeating this commander wins the battle.")
+		if _inst.command_power_restricted and int(d.get("leader_unit", {}).get("hp", 0)) > 0:
+			_text(profile, "At %d resources, use Epic Action to restore printed power and heal %d." %
+				[int(d.get("epic_cost", 0)), int(d["leader_unit"]["hp"])], Sabacc.C_DIM)
 	elif kind == "leader":
 		_text(profile, "Leader deployment: its Epic Action can be used once per game when you meet its resource threshold (%d). Flip to inspect the unit side." % int(d.get("epic_cost", d.get("cost", 0))))
 	if kind == "unit" or kind == "leader":

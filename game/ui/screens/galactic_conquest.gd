@@ -15,10 +15,9 @@ var _setup: VBoxContainer
 var _faction_buttons: Array[Button] = []
 var _map_buttons: Array[Button] = []
 var _leader_name: Label
-var _starter_card: CenterContainer
-var _leader_picker: Button
 var _leader_choices: VBoxContainer
-var _shown_starter := ""
+var _starter_tiles := {}
+var _shown_variants: Array = []
 var _fleet_picker: OptionButton
 var _scout: Button
 var _status: Label
@@ -39,6 +38,7 @@ var _overlay_layout_queued := false
 var _planet_view: Control
 var _attack_alert: ModalPanel
 var _menu: ModalPanel
+var _trade_rendezvous := Vector2i(-1, -1)
 
 
 func build() -> void:
@@ -56,9 +56,7 @@ func build() -> void:
 	Conquest.changed.connect(_refresh)
 	Progression.changed.connect(func():
 		if is_instance_valid(_setup):
-			_update_setup()
-			if _leader_choices.visible:
-				_show_starter_variants())
+			_update_setup())
 	if Conquest.run:
 		_show_galaxy()
 	else:
@@ -159,6 +157,7 @@ func _layout_overlays() -> void:
 
 
 func _clear() -> void:
+	_trade_rendezvous = Vector2i(-1, -1)
 	_close_planet()
 	if is_instance_valid(_treasury):
 		header.remove_child(_treasury)
@@ -176,7 +175,8 @@ func _clear() -> void:
 	_toolbar = null
 	_setup = null
 	_status = null
-	_shown_starter = ""
+	_shown_variants.clear()
+	_starter_tiles.clear()
 
 
 func _show_setup() -> void:
@@ -213,22 +213,10 @@ func _show_setup() -> void:
 			_update_setup())
 		choices.add_child(button)
 		_faction_buttons.append(button)
-	_starter_card = CenterContainer.new()
-	_setup.add_child(_starter_card)
 	_leader_name = UIKit.label("", 21, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_setup.add_child(_leader_name)
-	_leader_picker = SabaccButton.make("Commander variants ▾", SabaccButton.Style.GHOST)
-	_leader_picker.custom_minimum_size.y = 46
-	_leader_picker.toggle_mode = true
-	_leader_picker.toggled.connect(func(open: bool):
-		_leader_choices.visible = open
-		_leader_picker.text = "Commander variants ▴" if open else "Commander variants ▾"
-		if open:
-			_show_starter_variants())
-	_setup.add_child(_leader_picker)
 	_leader_choices = VBoxContainer.new()
-	_leader_choices.clip_contents = true
-	_leader_choices.hide()
+	_leader_choices.add_theme_constant_override("separation", 5)
 	_setup.add_child(_leader_choices)
 	_setup.add_child(UIKit.title("Galaxy size", 24, Sabacc.C_TEXT))
 	var sizes := HBoxContainer.new()
@@ -269,22 +257,14 @@ func _update_setup() -> void:
 	var variants := Conquest.starter_commanders(_faction)
 	if not _starter in variants:
 		_starter = side["leader"]
-	if _shown_starter != _starter:
-		_shown_starter = _starter
-		for child in _starter_card.get_children():
-			_starter_card.remove_child(child)
-			child.queue_free()
-		var card := _display_card(_starter, true)
-		_starter_card.add_child(card)
-		_leader_name.text = "Homeworld · %s" % GALAXY.display_name(side["home"])
-		if _leader_choices.visible:
-			_show_starter_variants()
-	_leader_picker.visible = variants.size() > 1
-	if not _leader_picker.visible:
-		_leader_picker.button_pressed = false
+	_leader_name.text = "Homeworld · %s" % GALAXY.display_name(side["home"])
+	if _shown_variants != variants:
+		_show_starter_variants(variants)
+	for id in _starter_tiles:
+		_starter_tiles[id].set_selected(id == _starter)
 
 
-func _display_card(id: String, leader := false, copies := 0, select := Callable()) -> Button:
+func _display_card(id: String, leader := false, copies := 0) -> Button:
 	var tile := FACTORY_CARD.new()
 	tile.card = CardDB.card(id)
 	tile.show_variant = leader
@@ -293,37 +273,41 @@ func _display_card(id: String, leader := false, copies := 0, select := Callable(
 	tile.copies = copies
 	if leader:
 		tile.card_extent = Vector2(248, 116)
-	tile.highlighted = select.is_valid() and id == _starter
 	tile.pressed.connect(func():
-		if tile.hold_fired:
-			return
-		if select.is_valid():
-			InspectOverlay.open(self, id, tile.get_global_rect(), null, "Use commander", select)
-		else:
+		if not tile.hold_fired:
 			InspectOverlay.open(self, id, tile.get_global_rect()))
 	return tile
 
 
-func _show_starter_variants() -> void:
+func _show_starter_variants(variants: Array) -> void:
+	_shown_variants = variants
+	_starter_tiles.clear()
 	for child in _leader_choices.get_children():
 		_leader_choices.remove_child(child)
 		child.queue_free()
 	var index := 0
-	for id in Conquest.starter_commanders(_faction):
+	for id in variants:
 		var center := CenterContainer.new()
 		_leader_choices.add_child(center)
 		var inset := MarginContainer.new()
 		center.add_child(inset)
-		var tile := _display_card(id, true, 0, func():
-			_starter = id
-			_leader_picker.button_pressed = false
+		var tile := FACTORY_CARD.new()
+		tile.card = CardDB.card(id)
+		tile.show_variant = true
+		tile.show_cost = false
+		tile.card_extent = Vector2(210, 91)
+		tile.toggle_mode = true
+		tile.pressed.connect(func():
+			if not tile.hold_fired:
+				_starter = id
 			_update_setup())
 		inset.add_child(tile)
+		_starter_tiles[id] = tile
 		var edge := "margin_left" if index % 2 == 0 else "margin_right"
 		tile.modulate.a = 0.0
 		var tween := tile.create_tween().set_parallel()
 		tween.tween_property(tile, "modulate:a", 1.0, Sabacc.anim(0.25)).set_delay(Sabacc.anim(index * 0.05))
-		tween.tween_method(func(n: int): inset.add_theme_constant_override(edge, n), 80, 32, Sabacc.anim(0.28)) \
+		tween.tween_method(func(n: int): inset.add_theme_constant_override(edge, n), 48, 32, Sabacc.anim(0.28)) \
 			.set_delay(Sabacc.anim(index * 0.05)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		index += 1
 
@@ -384,6 +368,12 @@ func _show_galaxy() -> void:
 			Conquest.persist()
 		else:
 			_report.text = "This fleet cannot reach %s from its current orbit." % GALAXY.display_name(world))
+	_map.fleet_traded.connect(_show_trade)
+	_map.reserve_selected.connect(func(world: String):
+		_selected = world
+		_map.selected = world
+		_refresh()
+		_show_production())
 	add_child(_map)
 	move_child(_map, body.get_index())
 	UIKit.fill_rect(_map)
@@ -444,7 +434,7 @@ func _open_planet() -> void:
 	view.safe_area = safe_rect()
 	view.dismissed.connect(_close_planet)
 	view.manage_requested.connect(_show_production)
-	view.commanders_requested.connect(func(): _show_commanders(view.world))
+	view.commanders_requested.connect(func(): _show_fleet_recruitment(view.world))
 	view.factory_preview_requested.connect(func(id): _show_factory(view.world, 0, false, id))
 	view.fleet_requested.connect(_show_fleet)
 	view.scout_requested.connect(_show_probe_origins)
@@ -487,9 +477,17 @@ func _refresh() -> void:
 	var territory := GALAXY.territory_identity(_selected, holder)
 	var held := sites.values().filter(func(site): return int(site["owner"]) == faction).size()
 	_status.text = "%d/%d planets" % [held, sites.size()]
-	_treasury.get_node("Amount").text = str(int(side["credits"]))
+	UIKit.update_conquest_treasury(_treasury, int(side["credits"]))
 	_show_fleet_notice(run, faction)
 	_show_incoming_attack(run)
+	if _trade_rendezvous.x >= 0 and not is_instance_valid(_attack_alert):
+		var source := _trade_rendezvous.x
+		var target := _trade_rendezvous.y
+		if run.can_trade(faction, source, target):
+			_trade_rendezvous = Vector2i(-1, -1)
+			_show_trade.call_deferred(source, target)
+		elif run.fleet(faction, source)["route"].is_empty():
+			_trade_rendezvous = Vector2i(-1, -1)
 	var specialty: String = GALAXY.SPECIALTIES.get(_selected, "")
 	var visible := run.visible_to(faction, _selected)
 	var detail := "Reconnaissance needed"
@@ -526,14 +524,14 @@ func _refresh() -> void:
 		report = "%s to %s · %ds" % ["Retreating" if fleet["retreating"] else "Fleet",
 			GALAXY.display_name(fleet["route"][0]), ceili(maxf(0.0, float(fleet["arrival"]) - float(run.state["time"])))]
 	elif not fleet["leader_alive"] and not fleet["world"].is_empty() and pending.is_empty():
-		report = "Defense only at %s. Build and send a replacement commander from Production." % GALAXY.display_name(fleet["world"])
+		report = "Defense only at %s. Recruit a replacement from Fleets on a planet you control." % GALAXY.display_name(fleet["world"])
 	elif fleet["leader_alive"] and int(fleet["command_damage"]) > 0 and pending.is_empty():
 		var hp := run.command_max_hp(fleet)
 		report = "Commander at %d/%d HP · restores 10 HP every minute outside battle" % [hp - int(fleet["command_damage"]), hp]
 	elif not fleet["world"].is_empty() and route.is_empty() and fleet["world"] != _selected and pending.is_empty():
 		report = "Drag your commander to a planet connected through friendly territory."
 	elif fleet["world"].is_empty() and pending.is_empty():
-		report = "Commission a fleet from a planet with at least %d reserve cards." % ConquestRun.MIN_FLEET
+		report = "Recruit a replacement from Fleets on a planet you control."
 	for battle in run.state["battles"].values():
 		if battle["world"] == _selected and battle.has("resolve_at") and visible:
 			var remaining := ceili(maxf(0.0, float(battle["resolve_at"]) - float(run.state["time"])))
@@ -632,10 +630,10 @@ func _conquest_modal(width: float) -> ModalPanel:
 	var modal := ModalPanel.open(self, width, Sabacc.C_GOLD)
 	var run := Conquest.run
 	var faction := int(run.state["player"]) if run else _faction
-	var balance := UIKit.conquest_treasury(faction, 120)
+	var balance := UIKit.conquest_treasury(faction, int(run.state["factions"][faction]["credits"]) if run else 120)
 	modal.add(balance)
 	if run:
-		var refresh := func(): balance.get_node("Amount").text = str(int(run.state["factions"][faction]["credits"]))
+		var refresh := func(): UIKit.update_conquest_treasury(balance, int(run.state["factions"][faction]["credits"]))
 		Conquest.changed.connect(refresh)
 		modal.tree_exiting.connect(func(): Conquest.changed.disconnect(refresh))
 		refresh.call()
@@ -700,6 +698,73 @@ func _show_fleet(index := -1) -> void:
 	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
 
 
+func _show_trade(source: int, target: int) -> void:
+	var run := Conquest.run
+	var faction := int(run.state["player"])
+	var modal := _conquest_modal(680)
+	modal.add_to_group("conquest_pause")
+	modal.text("Fleet trade", 26)
+	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
+	if not run.can_trade(faction, source, target):
+		var other := run.fleet(faction, target)
+		var destination: String = other["world"]
+		modal.text("Both fleets must share a friendly orbit to exchange cards.", 18)
+		if run.idle(other) and int(run.state["worlds"][destination]["owner"]) == faction \
+				and run.can_order(faction, destination, source):
+			_button(modal.box, "Rendezvous at " + GALAXY.display_name(destination), func():
+				if run.order(faction, destination, source):
+					_trade_rendezvous = Vector2i(source, target)
+					Conquest.persist()
+					modal.close())
+		return
+	var selector := HBoxContainer.new()
+	modal.add(selector)
+	var summary := modal.text("", 18)
+	var grid := _catalog_grid(modal)
+	var fleet_tabs: Array[Button] = []
+	for index in [source, target]:
+		var task := run.fleet(faction, index)
+		var caption: String = CardDB.card(task["leader"]).get("name", "Defense fleet") if task["leader_alive"] else "Defense fleet"
+		var tab := SabaccButton.make("%d · %s" % [index + 1, caption], SabaccButton.Style.GHOST)
+		tab.toggle_mode = true
+		tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		selector.add_child(tab)
+		fleet_tabs.append(tab)
+	var populate := _populate_trade.bind(grid, summary, run, faction)
+	for i in fleet_tabs.size():
+		var first := source if i == 0 else target
+		var second := target if i == 0 else source
+		fleet_tabs[i].pressed.connect(func():
+			for j in fleet_tabs.size():
+				fleet_tabs[j].set_pressed_no_signal(i == j)
+			populate.call(first, second))
+	fleet_tabs[0].set_pressed_no_signal(true)
+	populate.call(source, target)
+
+
+func _populate_trade(source: int, target: int, grid: GridContainer, summary: Label, run: ConquestRun, faction: int) -> void:
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+	var from := run.fleet(faction, source)
+	var to := run.fleet(faction, target)
+	summary.text = "Fleet %d · %d cards  →  Fleet %d · %d/%d cards" % [
+		source + 1, from["cards"].size(), target + 1, to["cards"].size(), ConquestRun.FLEET_LIMIT]
+	for id in _counts(from["cards"]):
+		var stack := VBoxContainer.new()
+		stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(stack)
+		stack.add_child(_display_card(id, false, from["cards"].count(id)))
+		var send := _button(stack, "Transfer 1", func():
+			if run.trade_card(faction, source, target, id):
+				Conquest.persist()
+				_populate_trade(source, target, grid, summary, run, faction))
+		send.disabled = run.transfer_candidates(faction, target, [id]).is_empty()
+		if send.disabled:
+			send.tooltip_text = "Fleet or card copy limit reached"
+
+
 func _counts(cards: Array) -> Array:
 	var unique := []
 	for id in cards:
@@ -733,11 +798,9 @@ func _show_production() -> void:
 	if "orbital" in planet["facilities"]:
 		items["repair_orbit"] = "Replenish defense fleet"
 	items["probe"] = "Build probe droid"
-	if run.fleet(faction)["world"].is_empty():
-		items["commission"] = "Recommission primary fleet"
-	var replacement := _priced_button(modal.box, "Build replacement commander", run.price("commission"), func():
+	var replacement := _priced_button(modal.box, "Recruit replacement commander", run.price("commission"), func():
 		modal.close()
-		_show_commanders(world, true))
+		_show_commanders(world, _fleet_index))
 	var training := _button(modal.box, "Train selected fleet", func():
 		modal.close()
 		_show_training(world))
@@ -753,7 +816,7 @@ func _show_production() -> void:
 	modal.add(transfers)
 	var transfer_buttons := {}
 	for id in _counts(planet["cards"]):
-		var button := _button(transfers, "Send %s · %d in reserve" % [CardDB.card(id)["name"], planet["cards"].count(id)], func():
+		var button := _button(transfers, "Load %s · %d in reserve" % [CardDB.card(id)["name"], planet["cards"].count(id)], func():
 			if run.transfer(faction, world, [id], _fleet_index):
 				Conquest.persist()
 				modal.close()
@@ -761,23 +824,23 @@ func _show_production() -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		transfer_buttons[id] = button
 	var refresh := func():
-		info.text = "%d reserves · %d probes\n%d / 2 building slots · 1 factory maximum" % [
+		info.text = "%d reserves · %d probes\n%d / 2 building slots" % [
 			planet["cards"].size(), planet["probes"], planet["facilities"].size() + planet["construction"].size()]
 		for item in options:
 			options[item].disabled = not run.can_buy(faction, world, item)
 		catalog.visible = not run._factory(world).is_empty()
 		catalog.disabled = not run._can_manage(faction, world)
 		var task := run.fleet(faction, _fleet_index)
-		replacement.visible = not task["leader_alive"] and not task["world"].is_empty()
-		replacement.disabled = not run.can_send_replacement(faction, world, _fleet_index)
+		replacement.visible = not task["leader_alive"]
 		training.visible = "training" in planet["facilities"]
 		training.disabled = not run.idle(task) or task["world"] != world or int(planet["owner"]) != faction or run._contested(world)
-		var reachable: bool = run.idle(task) and (task["world"] == world or not run.path(faction, world, task["world"], true).is_empty())
+		var reachable: bool = run.idle(task) and task["world"] == world
 		var eligible := run.transfer_candidates(faction, _fleet_index, planet["cards"])
 		for id in transfer_buttons:
 			var button: Button = transfer_buttons[id]
 			button.disabled = not reachable or not id in eligible or int(planet["owner"]) != faction or run._contested(world)
-			button.tooltip_text = "Fleet or card copy limit reached" if not id in eligible else ""
+			button.tooltip_text = "Bring a fleet into this orbit to load reserves" if not reachable else (
+				"Fleet or card copy limit reached" if not id in eligible else "")
 	Conquest.changed.connect(refresh)
 	modal.tree_exiting.connect(func():
 		if Conquest.changed.is_connected(refresh):
@@ -791,7 +854,7 @@ func _show_factory(world: String, page := 0, local := false, preview_factory := 
 	var faction := int(run.state["player"])
 	var preview_only := not preview_factory.is_empty()
 	var cards := run.factory_catalog(faction, world, local, preview_factory)
-	var factory := preview_factory if preview_only else run._factory(world)
+	var factory := preview_factory
 	var modal := _conquest_modal(650)
 	var factory_name: String = ConquestRun.FACILITIES[factory][0] if not factory.is_empty() else "Factory"
 	if local:
@@ -809,6 +872,7 @@ func _show_factory(world: String, page := 0, local := false, preview_factory := 
 		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		preview.pressed.connect(func():
 			if not preview.hold_fired and not preview_only and run.manufacture(faction, world, id, local):
+				preview.play_production()
 				Conquest.persist())
 		grid.add_child(preview)
 		buttons[id] = preview
@@ -891,13 +955,44 @@ func _show_training(world: String, perk := "", unit_id := "") -> void:
 			_show_training(world))
 
 
-func _show_commanders(world: String, replacing := false) -> void:
+func _show_fleet_recruitment(world: String) -> void:
 	var run := Conquest.run
 	var faction := int(run.state["player"])
+	var missing: Array[int] = []
+	for index in run.fleets(faction).size():
+		if not run.fleet(faction, index)["leader_alive"]:
+			missing.append(index)
+	if missing.size() <= 1:
+		_show_commanders(world, missing[0] if missing.size() == 1 else -1)
+		return
+	var modal := _conquest_modal(510)
+	modal.add_to_group("conquest_pause")
+	modal.text("Recruit a commander · " + GALAXY.display_name(world), 26)
+	for index in missing:
+		var task := run.fleet(faction, index)
+		var leader: String = CardDB.card(task["leader"]).get("name", "")
+		var title := "Replace commander · Fleet %d" % (index + 1)
+		if not leader.is_empty():
+			title += " · " + leader
+		var recruit := _button(modal.box, title, func():
+			modal.close()
+			_show_commanders(world, index))
+		recruit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	modal.add_action(SabaccButton.make("Commission additional fleet", SabaccButton.Style.GHOST)).pressed.connect(func():
+		modal.close()
+		_show_commanders(world))
+	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
+
+
+func _show_commanders(world: String, replacement_index := -1) -> void:
+	var run := Conquest.run
+	var faction := int(run.state["player"])
+	var replacing := replacement_index >= 0
 	var modal := _conquest_modal(620)
-	modal.text(("Build a replacement at " if replacing else "Commission a fleet at ") + GALAXY.display_name(world), 26)
+	modal.add_to_group("conquest_pause")
+	modal.text(("Recruit a replacement at " if replacing else "Commission a fleet at ") + GALAXY.display_name(world), 26)
 	var info := modal.text("", 17)
-	var leaders := run.eligible_commanders(faction, world)
+	var leaders := run.replacement_commanders(faction, world) if replacing else run.eligible_commanders(faction, world)
 	if leaders.is_empty():
 		modal.text("No commanders available at this planet.", 18)
 	var grid := _catalog_grid(modal)
@@ -911,30 +1006,37 @@ func _show_commanders(world: String, replacing := false) -> void:
 		preview.pressed.connect(func():
 			if preview.hold_fired:
 				return
-			var built := run.send_replacement(faction, world, _fleet_index, id) if replacing else run.build_commander(faction, world, id)
-			if built:
-				if not replacing:
-					_fleet_index = run.fleets(faction).size() - 1
-				_map.fleet_index = _fleet_index
-				Conquest.persist()
-				modal.close())
+			var ready := run.can_send_replacement(faction, world, replacement_index) if replacing else run.can_build_commander(faction, world)
+			var commission := func():
+				var built := run.send_replacement(faction, world, replacement_index, id) if replacing else run.build_commander(faction, world, id)
+				if built:
+					_fleet_index = replacement_index if replacing else run.fleets(faction).size() - 1
+					_map.fleet_index = _fleet_index
+					Conquest.persist()
+					modal.close()
+			InspectOverlay.open(modal, id, preview.get_global_rect(), null,
+				"Recruit replacement" if replacing else "Commission fleet", commission if ready else Callable()))
 		grid.add_child(preview)
 	var refresh := func():
-		var ready := run.can_send_replacement(faction, world, _fleet_index) if replacing else run.can_build_commander(faction, world)
-		for preview in grid.get_children():
-			preview.disabled = not ready
-			preview.queue_redraw()
 		if replacing:
-			info.text = "Tap a commander to dispatch · Hold to inspect"
+			var blocker := run.replacement_blocker(faction, world, replacement_index)
+			info.text = "Fleet %d · Tap a commander to inspect" % (replacement_index + 1)
+			if not blocker.is_empty():
+				info.text += "\n" + blocker
 		elif run.available_milestone(faction) > 0:
-			info.text = "%d/%d eligible reserve cards · Hold a commander to inspect" % [
+			info.text = "%d/%d eligible reserve cards · Tap a commander to inspect" % [
 				run.commissioning_cards(world).size(), ConquestRun.MIN_FLEET]
 		else:
 			var unlocked := run.unlocked_milestones(faction).size()
 			info.text = "Next fleet unlocks at %d planets" % ConquestRun.MILESTONES[unlocked] if unlocked < ConquestRun.MILESTONES.size() else "All fleet unlocks used"
+			info.text += "\nTap a commander to inspect"
 	Conquest.changed.connect(refresh)
 	modal.tree_exiting.connect(func(): Conquest.changed.disconnect(refresh))
 	refresh.call()
+	if replacing:
+		modal.add_action(SabaccButton.make("Commission additional fleet", SabaccButton.Style.GHOST)).pressed.connect(func():
+			modal.close()
+			_show_commanders(world))
 	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
 
 

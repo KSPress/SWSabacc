@@ -271,24 +271,26 @@ func _test_conquest() -> void:
 	await _click(_button(screen, "16 planets"))
 	check(get_viewport().get_visible_rect().encloses(_button(screen, "Start conquest").get_global_rect()),
 		"Faction setup fits a compact portrait screen")
-	await _click(screen._leader_picker)
-	await _shot("conquest-starter-variants")
-	var variant: Button
-	for candidate in screen._leader_choices.find_children("*", "Button", true, false):
-		if candidate.card["id"] == "JTL_012":
-			variant = candidate
-			break
-	check(variant != null, "Unlocked Luke appears as a horizontal Sabacc card")
+	var variant: Button = screen._starter_tiles.get("JTL_012")
+	check(variant != null and variant.is_visible_in_tree() and _button(screen, "Commander variants") == null,
+		"Unlocked horizontal Sabacc cards are visible without a dropdown")
 	if variant:
 		var scroll: ScrollContainer = screen._setup.get_parent().get_parent()
 		scroll.ensure_control_visible(variant)
-		await _wait(0.2)
-		await _click(variant)
-		var confirm := _button(screen, "Use commander")
-		check(confirm != null, "Clicking a starter variant opens its card inspector")
-		if confirm:
-			await _click(confirm)
-	check(screen._starter == "JTL_012", "Confirming the inspected variant changes the starter")
+		await _wait(0.25)
+		await _hold_at(variant, true)
+		var inspections := get_tree().get_nodes_in_group("back_dismissible").filter(func(node): return node is InspectOverlay)
+		check(not inspections.is_empty() and screen._starter == "SOR_005", "A hold inspects the variant without switching it")
+		if not inspections.is_empty():
+			await _click(_button(inspections[0], "Close"))
+		var center := variant.get_global_rect().get_center()
+		_conquest_touch(0, center, true)
+		await get_tree().process_frame
+		_conquest_touch(0, center, false)
+		await _wait(0.25)
+		check(screen._starter == "JTL_012" and variant._sentinel != null and variant.button_pressed
+			and not screen._starter_tiles["SOR_005"].button_pressed, "The last tapped leader is selected and receives the Sentinel marker")
+	await _shot("conquest-starter-variants")
 	await _shot("conquest-faction")
 	await _click(_button(screen, "Start conquest"))
 	for side in Conquest.run.state["factions"]:
@@ -296,6 +298,20 @@ func _test_conquest() -> void:
 	Conquest.run.state["next_income"] = 9999
 	check(Conquest.run.state["worlds"].size() == 16 and Conquest.run.state["player"] == 1, "Create the selected galaxy")
 	check(Conquest.run.fleet(1)["leader"] == "JTL_012", "The chosen leader printing commands the first fleet")
+	check(screen._map._inactive_worlds.size() == 16 and Conquest.run.state["randomized_map"],
+		"The live setup displays the other sixteen planets as inactive")
+	var inactive: String = screen._map._inactive_worlds[0]
+	check(screen._map._world_at(ConquestGalaxy.WORLDS[inactive]).is_empty() and not Conquest.run.can_order(1, inactive),
+		"Inactive planets reject selection and fleet orders")
+	await _shot("conquest-randomized-galaxy")
+	# The existing scripted tour uses specific named planets.
+	Conquest.run = ConquestRun.start(CardDB.lib, 1, 16, 42, "JTL_012", false)
+	for side in Conquest.run.state["factions"]:
+		side["next_order"] = 9999
+	Conquest.run.state["next_income"] = 9999
+	Conquest.persist()
+	screen._show_galaxy()
+	await _wait(0.3)
 	check(screen._map._planet_art.has("Mandalore") and screen._map._planet_art.has("Hoth"), "Supplied cutouts load on the galaxy map")
 	var deployed_art := Art.get_now(CardDB.card("JTL_012")["art"], true)
 	check(deployed_art != Art.placeholder and screen._map._deployed_leader_art("JTL_012") == deployed_art,
@@ -324,6 +340,7 @@ func _test_conquest() -> void:
 	await _shot("conquest-compact-portrait")
 	await _size(540, 960)
 	await _test_factory_catalog(screen)
+	await _test_orbit_reserves(screen)
 	await _shot("conquest-portrait")
 	var map_top := Vector2(get_viewport().get_visible_rect().size.x * 0.5, screen.header.position.y - 8.0)
 	var top_offset: float = screen._map.camera_offset.x
@@ -441,7 +458,7 @@ func _test_conquest() -> void:
 	check(match_screen.params.get("battle_world") == "Mandalore", "Battle loads the selected planet backdrop")
 	check(match_screen.theme_bg._planet == ConquestGalaxy.supplied_planet("Mandalore"), "The battle uses the same supplied planet art")
 	check(match_screen.hud[1].base_view.inst.name() == "Mandalore"
-		and match_screen.hud[1].base_view._tex == ConquestGalaxy.supplied_planet("Mandalore"), "Local command uses the planet's Sabacc base art")
+		and match_screen.hud[1].base_view._tex == Art.get_now("TWI_020"), "Local command uses the artwork of Mandalore's Sundari base")
 	var match_time: float = Conquest.run.state["time"]
 	await _wait(0.45)
 	check(is_equal_approx(match_time, float(Conquest.run.state["time"])), "The galaxy pauses during a player card battle")
@@ -602,6 +619,7 @@ func _test_conquest_duel() -> void:
 	await _shot("conquest-world-insignia")
 	await _test_planet_focus(get_tree().current_scene, run)
 	await _test_commission_fleet(get_tree().current_scene, run)
+	await _test_fleet_trade(get_tree().current_scene, run)
 	await _test_local_card_purchase(get_tree().current_scene, run)
 	run.fleet(0)["cards"] = ["SOR_128", "SOR_128", "SOR_128", "ASH_143", "ASH_143", "ASH_143", "SOR_046", "SOR_046", "SOR_046"]
 	run._begin_battle(0, "Yavin")
@@ -636,11 +654,69 @@ func _test_conquest_duel() -> void:
 	_check_commander_pair(battle, player, opponent)
 	await _shot("conquest-commanders-landscape")
 	await _click(player, UnitToken.FACE_CENTER / player.size)
+	var epic := _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
+	check(epic != null and epic.disabled and player.inst.power() == 1 and opponent.inst.power() == 1,
+		"Both commanders start with one power and the Epic Action shows its resource gate")
 	if battle.menu_popup:
 		await _click(_button(battle.menu_popup, "Attack"))
 	var before: int = enemy.damage
 	await _click(opponent, UnitToken.FACE_CENTER / opponent.size)
-	check(enemy.damage > before, "The opposing horizontal commander accepts combat input")
+	check(enemy.damage == before + 1, "The opposing horizontal commander takes one opening combat damage")
+	await _wait_for_conquest_turn(battle)
+	var game: Match = battle.m
+	var boost_cost := game.command_boost_cost(player.inst)
+	while game.players[0].resources.size() < boost_cost:
+		game.move_to_resources(0, game._new_inst("SOR_095", 0))
+	player.inst.damage = 10
+	await _click(player, UnitToken.FACE_CENTER / player.size)
+	epic = _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
+	check(epic != null and not epic.disabled, "The printed threshold unlocks the commander's Epic Action")
+	if epic and not epic.disabled:
+		await _shot("conquest-epic-command")
+		await _click(epic)
+		check(player.inst.power() == player.inst.printed_power() and game.players[0].base == player.inst,
+			"Using the Epic Action restores printed power in the same command slot")
+	await _test_replacement_recruitment()
+
+
+func _test_replacement_recruitment() -> void:
+	Conquest.run = ConquestRun.start(CardDB.lib, 1, 8, 71, "", false)
+	var run := Conquest.run
+	for side in run.state["factions"]:
+		side["next_order"] = 9999
+	var faction: Dictionary = run.state["factions"][1]
+	faction["milestones"] = [3]
+	for world in ["Yavin", "Corellia", "Mandalore"]:
+		run.state["worlds"][world]["owner"] = 1
+	var fleet := run.fleet(1)
+	fleet["leader_alive"] = false
+	run._retire_leader(1, fleet["leader"])
+	Conquest.persist()
+	await _size(390, 844)
+	await _go("conquest")
+	var screen := get_tree().current_scene
+	await _click(screen._production)
+	var view: Control = screen._planet_view
+	await _click(view._fleets)
+	var panes := get_tree().get_nodes_in_group("conquest_pause").filter(func(node): return node is ModalPanel)
+	var recruitment := panes.back() as ModalPanel if not panes.is_empty() else null
+	check(recruitment != null and recruitment.box.get_child(1).text.begins_with("Recruit a replacement"),
+		"The normal planet Fleets button opens replacement recruitment when Luke dies")
+	if not recruitment:
+		return
+	var candidates := recruitment.find_children("*", "Button", true, false).filter(func(card):
+		return card.get_script() == preload("res://ui/kit/conquest_factory_card.gd") and card.card["id"] == "SOR_009")
+	if not candidates.is_empty():
+		recruitment._scroll.ensure_control_visible(candidates[0])
+		await _wait(0.2)
+		await _click(candidates[0])
+	var recruit := _button(recruitment, "Recruit replacement")
+	check(recruit != null and run.available_milestone(1) == 0, "Leia can be recruited before the five-planet unlock")
+	if recruit:
+		await _shot("conquest-recruit-replacement")
+		await _click(recruit)
+		check(fleet["leader"] == "SOR_009" and fleet["leader_alive"] and faction["milestones"] == [3],
+			"Confirming the replacement puts Leia in Luke's fleet without spending a milestone")
 
 
 func _test_planet_focus(screen: Control, run: ConquestRun) -> void:
@@ -748,10 +824,52 @@ func _test_commission_fleet(screen: Control, run: ConquestRun) -> void:
 		modal._scroll.ensure_control_visible(leader)
 		await _wait(0.2)
 		await _click(leader)
+		var confirm := _button(modal, "Commission fleet")
+		check(confirm != null and run.fleets(1).size() == 1, "Commissioning opens inspection before spending")
+		if confirm:
+			await _shot("conquest-commission-inspection")
+			await _click(confirm)
 		check(run.fleets(1).size() == 2 and run.fleet(1, 1)["leader"] == "SOR_009"
 			and run.fleet(1, 1)["world"] == "Yavin" and run.fleet(1, 1)["cards"].size() == 8
 			and run.available_milestone(1) == 0, "Buying a leader commissions a separate fleet from local reserves")
 	await _click(view._header.get_child(0))
+
+
+func _test_fleet_trade(screen: Control, run: ConquestRun) -> void:
+	if run.fleets(1).size() < 2:
+		return
+	var map: Control = screen._map
+	var first := run.fleet(1, 0)
+	var second := run.fleet(1, 1)
+	var left: Vector2 = map._fleet_placement(1, first, 0)[1]
+	var right: Vector2 = map._fleet_placement(1, second, 1)[1]
+	map._set_offset(map.camera_center() - (left + right) * 0.5 * map.zoom)
+	await get_tree().process_frame
+	var start: Vector2 = map.get_global_transform() * (left * map.zoom + map.camera_offset)
+	var finish: Vector2 = map.get_global_transform() * (right * map.zoom + map.camera_offset)
+	await _drag(start, finish)
+	await _wait(0.35)
+	var panels := get_tree().get_nodes_in_group("conquest_pause").filter(func(node): return node is ModalPanel)
+	var trade := panels.back() as ModalPanel if not panels.is_empty() else null
+	check(trade != null and _button(trade, "Transfer 1") != null and first["route"].is_empty(),
+		"Dragging one commander onto another opens a trade window")
+	if not trade:
+		return
+	await _shot("conquest-fleet-trade")
+	var count: int = first["cards"].size()
+	var received: int = second["cards"].size()
+	var action: Button
+	for button in trade.find_children("*", "Button", true, false):
+		if button.text == "Transfer 1" and not button.disabled:
+			action = button
+			break
+	if action:
+		trade._scroll.ensure_control_visible(action)
+		await _wait(0.15)
+		await _click(action)
+	check(first["cards"].size() == count - 1 and second["cards"].size() == received + 1,
+		"Transfer moves one copy between fleet decks")
+	await _click(_button(trade, "Back"))
 
 
 func _check_commander_pair(screen: Control, player: UnitToken, opponent: UnitToken) -> void:
@@ -822,6 +940,40 @@ func _check_conquest_layout(screen: Control, stacked: bool) -> void:
 		"Visible commands fit the %s panel" % ("portrait" if stacked else "landscape"))
 
 
+func _test_orbit_reserves(screen: Control) -> void:
+	var run := Conquest.run
+	var site: Dictionary = run.state["worlds"]["Mandalore"]
+	var prior_cards: Array = site["cards"]
+	site["owner"] = 1
+	site["cards"] = ["SOR_239"]
+	var map: Control = screen._map
+	map.center_on("Mandalore")
+	Conquest.persist()
+	await _wait(0.20)
+	check(map._reserve_faces.has("Mandalore"), "A world without a commander shows its reserves in orbit")
+	if map._reserve_faces.has("Mandalore"):
+		await _shot("conquest-orbiting-reserves")
+		var seat: Rect2 = map._reserve_faces["Mandalore"]
+		check(not seat.grow(-4.0).intersects(map._world_label_rect("Mandalore")), "Orbiting cards clear the planet name")
+		var center: Vector2 = map.get_global_transform_with_canvas() * (seat.get_center() * map.zoom + map.camera_offset)
+		_conquest_touch(0, center, true)
+		_conquest_touch(0, center, false)
+		await _wait(0.30)
+		var panels := get_tree().get_nodes_in_group("back_dismissible").filter(func(node): return node is ModalPanel)
+		var reserves := panels.back() as ModalPanel if not panels.is_empty() else null
+		var load_card := _button(reserves, "Load Rebel Pathfinder") if reserves else null
+		check(load_card != null and load_card.disabled,
+			"Tapping orbiting reserves opens pickup and requires a fleet in the same orbit")
+		if reserves:
+			await _click(_button(reserves, "Back"))
+	site["owner"] = -1
+	site["cards"] = prior_cards
+	screen._selected = "Yavin"
+	map.selected = "Yavin"
+	map.center_on("Yavin")
+	Conquest.persist()
+
+
 func _test_factory_catalog(screen: Control) -> void:
 	await _click(_button(screen, "Planet production"))
 	var view: Control = screen._planet_view
@@ -871,6 +1023,20 @@ func _test_factory_catalog(screen: Control) -> void:
 	await _click(choice)
 	check(reserve.count(id) == copies + 1 and int(run.state["factions"][1]["credits"]) == credits - choice.credits,
 		"Tapping a priced factory card adds the exact choice to planetary reserves")
+	check(choice._production != null and view._treasury.has_meta("spend_animation")
+		and int(view._treasury.get_node("Amount").text) == credits - choice.credits,
+		"Production animates the card and counts down to the new balance")
+	await _click(view._fleets)
+	var locked := get_tree().get_nodes_in_group("conquest_pause").filter(func(node): return node is ModalPanel).pop_back() as ModalPanel
+	if locked:
+		var tile: Button = locked.find_children("*", "Button", true, false).filter(func(button): return button.get_script() == factory_script)[0]
+		await _click(tile)
+		var inspections := get_tree().get_nodes_in_group("back_dismissible").filter(func(node): return node is InspectOverlay)
+		check(not inspections.is_empty() and _button(locked, "Commission fleet") == null,
+			"Locked fleets can still be inspected without purchasing")
+		if not inspections.is_empty():
+			await _click(_button(inspections[0], "Close"))
+		await _click(_button(locked, "Back"))
 	for world in ["Mandalore", "Corellia"]:
 		run.state["worlds"][world]["owner"] = 1
 	Conquest.persist()

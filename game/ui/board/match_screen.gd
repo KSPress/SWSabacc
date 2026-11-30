@@ -617,7 +617,8 @@ func _drain() -> void:
 					et.refresh()
 			"deploy":
 				var l := m.card(e["uid"])
-				Fx.banner(fx_layer, "%s deploys" % l.name(), Sabacc.C_GOLD, "deploy")
+				var headline := "%s powers up" % l.name() if m.rules.name == "conquest" and l.is_commander() else "%s deploys" % l.name()
+				Fx.banner(fx_layer, headline, Sabacc.C_GOLD, "deploy")
 				Sfx.play("deploy")
 				await _wait(0.5)
 			"claim":
@@ -902,7 +903,9 @@ func _sync() -> void:
 	# highlights
 	var can_attack := {}
 	for a in legal:
-		if a["a"] in ["attack", "ability"] and a.has("uid"):
+		if a["a"] == "deploy" and m.players[HUMAN].base.is_commander():
+			can_attack[int(a.get("uid", m.players[HUMAN].base.uid))] = true
+		elif a["a"] in ["attack", "ability"] and a.has("uid"):
 			can_attack[a["uid"]] = true
 	for uid in tokens:
 		var t2: UnitToken = tokens[uid]
@@ -1143,6 +1146,15 @@ func _on_token_pressed(tok: UnitToken) -> void:
 	var support: Array = []
 	if tok.inst.is_commander() and tok.inst.controller == HUMAN:
 		support = _support_options()
+		var boost_cost := m.command_boost_cost(tok.inst)
+		if boost_cost >= 0:
+			var strength: Dictionary = tok.inst.data["leader_unit"]
+			var epic := {"a": "deploy"}
+			var reason := ""
+			if epic not in m.legal_actions(HUMAN):
+				var resources: int = m.players[HUMAN].resources.size()
+				reason = "%d/%d resources" % [resources, boost_cost] if resources < boost_cost else "Wait for your action"
+			support.push_front(["Epic Action · %d base power, heal %d" % [strength["power"], strength["hp"]], epic, reason])
 		for upgrade in tok.inst.upgrades:
 			abilities.append_array(_legal_for(upgrade.uid, "ability"))
 	if not abilities.is_empty() or not support.is_empty():

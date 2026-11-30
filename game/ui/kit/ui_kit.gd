@@ -193,4 +193,26 @@ static func conquest_treasury(faction: int, amount: int) -> HBoxContainer:
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(emblem)
 	row.move_child(emblem, 0)
+	row.set_meta("conquest_funds", amount)
 	return row
+
+
+static func update_conquest_treasury(row: HBoxContainer, amount: int) -> void:
+	if row.get_meta("conquest_funds") == amount:
+		return
+	row.set_meta("conquest_funds", amount)
+	var label := row.get_node("Amount") as Label
+	var displayed := int(label.text)
+	var previous: Tween = row.get_meta("spend_animation") if row.has_meta("spend_animation") else null
+	if previous and previous.is_running():
+		previous.kill()
+	label.modulate = Color.WHITE
+	if amount >= displayed:
+		label.text = str(amount)
+		return
+	label.modulate = Color("#ff8d75")
+	var tween := row.create_tween().set_parallel()
+	row.set_meta("spend_animation", tween)
+	var duration := Sabacc.anim(0.56)
+	tween.tween_method(func(n: float): label.text = str(roundi(n)), float(displayed), float(amount), duration)
+	tween.tween_property(label, "modulate", Color.WHITE, duration)

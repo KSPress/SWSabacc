@@ -23,6 +23,7 @@ const RECOVERY_PERIOD := 60.0
 const RECOVERY_HP := 10
 const TRAINING := {
 	"health": ["Command endurance (+5 maximum HP)", 55, 2],
+	"command_power": ["Command training (+1 power)", 55, 1],
 	"resources": ["Logistics (+1 starting resource)", 60, 2],
 	"command_shield": ["Command shield (blocks one hit)", 45, 1],
 	"experience": ["Experience token on each copy", 30, 1],
@@ -59,6 +60,7 @@ const OFFICIAL_REPLACEMENTS := {"KYB_007": "JTL_163", "KYB_008": "LOF_005"}
 var state: Dictionary
 var lib: CardLibrary
 var _pools := {}
+var _map_lanes: Array = []
 
 
 func _init(library: CardLibrary, data: Dictionary) -> void:
@@ -68,12 +70,14 @@ func _init(library: CardLibrary, data: Dictionary) -> void:
 		_upgrade_save()
 
 
-static func start(library: CardLibrary, player: int, size: int, seed_value: int, leader := "") -> ConquestRun:
+static func start(library: CardLibrary, player: int, size: int, seed_value: int, leader := "", randomize_map := true) -> ConquestRun:
 	var data := {"player": player, "size": size, "seed": seed_value, "time": 0.0, "next_income": INCOME_PERIOD,
 		"serial": 0, "worlds": {}, "factions": [], "battles": {}, "shipments": [], "probes": [], "intel": [{}, {}, {}], "status": "active",
-		"announced_milestones": [], "report": "Drag a commander to a planet to send its fleet."}
+		"announced_milestones": [], "report": "Drag a commander to a planet to send its fleet.",
+		"randomized_map": randomize_map and size < GALAXY.FULL_SIZE}
 	var run := ConquestRun.new(library, data)
-	for name in GALAXY.worlds_for_size(size):
+	var worlds := GALAXY.roll_worlds(size, seed_value) if data["randomized_map"] else GALAXY.worlds_for_size(size)
+	for name in worlds:
 		var home := GALAXY.FACTIONS.find_custom(func(faction): return faction["home"] == name)
 		data["worlds"][name] = {"owner": home, "facilities": ["garrison"] if home >= 0 else [], "construction": {},
 			"orbital_cards": [], "probes": 0,
@@ -82,6 +86,9 @@ static func start(library: CardLibrary, player: int, size: int, seed_value: int,
 		var home: String = GALAXY.FACTIONS[faction]["home"]
 		var cards := run._recruit(home, faction, false, 13, true)
 		cards.append_array(run._recruit(home, faction, true, 8, true, cards))
+		var weapon: String = ["SOR_136", "SOR_053", "TWI_256"][faction]
+		if library.has(weapon):
+			cards.append(weapon)
 		var commander: String = GALAXY.FACTIONS[faction]["leader"]
 		if faction == player and leader in GALAXY.leader_variants(library, faction, "", true):
 			commander = leader
@@ -322,12 +329,20 @@ func fleets(faction: int) -> Array:
 	return [side["fleet"]] + side["extra_fleets"]
 
 
+func lanes() -> Array:
+	if _map_lanes.is_empty():
+		var worlds: Dictionary = state["worlds"]
+		_map_lanes = GALAXY.playable_lanes(worlds.keys()) if state.get("randomized_map", false) else \
+			GALAXY.LANES.filter(func(lane): return worlds.has(lane[0]) and worlds.has(lane[1]))
+	return _map_lanes
+
+
 func neighbors(world: String) -> Array:
 	var found := []
-	for lane in GALAXY.LANES:
-		if lane[0] == world and state["worlds"].has(lane[1]):
+	for lane in lanes():
+		if lane[0] == world:
 			found.append(lane[1])
-		elif lane[1] == world and state["worlds"].has(lane[0]):
+		elif lane[1] == world:
 			found.append(lane[0])
 	return found
 
@@ -355,7 +370,7 @@ func path(faction: int, origin: String, destination: String, friendly_only := fa
 
 
 func travel_duration(from: String, to: String) -> float:
-	return maxf(MIN_TRAVEL, GALAXY.lane_distance(from, to) / SPEED)
+	return maxf(MIN_TRAVEL, GALAXY.lane_distance(from, to, lanes()) / SPEED)
 
 
 func _depart(traveler: Dictionary, faction := -1) -> void:
@@ -408,6 +423,12 @@ func sell_fleet_card(index: int, id: String) -> bool:
 	var task := fleet(faction, index)
 	if state["status"] != "active" or task.is_empty() or not task["engagement"].is_empty() or not id in task["cards"]:
 		return false
+	_remove_fleet_card(task, id)
+	state["factions"][faction]["credits"] += sale_price(id)
+	return true
+
+
+func _remove_fleet_card(task: Dictionary, id: String) -> void:
 	task["cards"].erase(id)
 	if not id in task["cards"]:
 		var training: Dictionary = task["training"]
@@ -415,15 +436,36 @@ func sell_fleet_card(index: int, id: String) -> bool:
 			training.erase("opening")
 		for field in ["units", "equipment"]:
 			training.get(field, {}).erase(id)
-	state["factions"][faction]["credits"] += sale_price(id)
+
+
+func can_trade(faction: int, first: int, second: int) -> bool:
+	var tasks := fleets(faction)
+	if first == second or first < 0 or second < 0 or first >= tasks.size() or second >= tasks.size():
+		return false
+	var source: Dictionary = tasks[first]
+	var target: Dictionary = tasks[second]
+	return source["leader_alive"] and target["leader_alive"] and idle(source) and idle(target) \
+		and source["world"] == target["world"] and _can_manage(faction, source["world"])
+
+
+func trade_card(faction: int, first: int, second: int, id: String) -> bool:
+	if not can_trade(faction, first, second):
+		return false
+	var source := fleet(faction, first)
+	if id not in source["cards"] or transfer_candidates(faction, second, [id]).is_empty():
+		return false
+	_remove_fleet_card(source, id)
+	fleet(faction, second)["cards"].append(id)
 	return true
 
 
+func _factories(world: String) -> Array:
+	return state["worlds"][world]["facilities"].filter(func(item): return item in FACTORIES)
+
+
 func _factory(world: String) -> String:
-	for item in state["worlds"][world]["facilities"]:
-		if item in FACTORIES:
-			return item
-	return ""
+	var factories := _factories(world)
+	return "" if factories.is_empty() else factories[0]
 
 
 func _can_manage(faction: int, world: String) -> bool:
@@ -446,8 +488,7 @@ func can_buy(faction: int, world: String, item: String) -> bool:
 		return false
 	if item in FACILITIES:
 		var occupied: Array = site["facilities"] + site["construction"].keys()
-		return (occupied.size() < 2 and not item in occupied
-			and (not item in FACTORIES or not occupied.any(func(id): return id in FACTORIES)))
+		return occupied.size() < 2 and not item in occupied
 	if item in GALAXY.native_recruits(world, faction):
 		return site["cards"].size() < RESERVE_LIMIT and not _native_pool(item).is_empty()
 	match item:
@@ -455,17 +496,19 @@ func can_buy(faction: int, world: String, item: String) -> bool:
 		"troops": return "garrison" in site["facilities"] and site["cards"].size() < 12
 		"repair_orbit": return "orbital" in site["facilities"] and site["orbital_cards"].size() < ORBITAL_LIMIT
 		"probe": return int(site["probes"]) < 3
-		"commission": return fleet(faction)["world"].is_empty() and commissioning_cards(world).size() >= MIN_FLEET
+		"commission": return fleet(faction)["world"].is_empty() and can_send_replacement(faction, world, 0)
 	return false
 
 
 func buy(faction: int, world: String, item: String) -> bool:
 	if not can_buy(faction, world, item):
 		return false
+	if item == "commission":
+		return send_replacement(faction, world, 0, replacement_commanders(faction, world)[0])
 	var site: Dictionary = state["worlds"][world]
 	var funds: Dictionary = state["factions"][faction]
 	if item == "produce":
-		var cards := _produce(world, faction, _factory(world), mini(4, RESERVE_LIMIT - site["cards"].size()))
+		var cards := _draw_production(_production_choices(faction, world, false), mini(4, RESERVE_LIMIT - site["cards"].size()))
 		if cards.is_empty():
 			return false
 		site["cards"].append_array(cards)
@@ -483,12 +526,6 @@ func buy(faction: int, world: String, item: String) -> bool:
 				mini(8, ORBITAL_LIMIT - site["orbital_cards"].size()), true, site["orbital_cards"]))
 		"probe":
 			site["probes"] = int(site["probes"]) + 1
-		"commission":
-			var primary := fleet(faction)
-			var commander: String = primary["leader"] if primary["leader_alive"] else ""
-			var cards := commissioning_cards(world)
-			funds["fleet"] = _new_fleet(world, cards, commander)
-			site["cards"] = _without_cards(site["cards"], cards)
 	return true
 
 
@@ -534,7 +571,7 @@ func can_train(faction: int, world: String, index: int, perk: String, card_id :=
 		if not card_id in task["cards"] or lib.get_card(card_id).get("type") != "unit":
 			return false
 	else:
-		if perk in ["health", "command_shield"] and not task["leader_alive"]:
+		if perk in ["health", "command_shield", "command_power"] and not task["leader_alive"]:
 			return false
 	return training_rank(task, perk, card_id) < TRAINING[perk][2]
 
@@ -574,10 +611,6 @@ func command_max_hp(task: Dictionary) -> int:
 	return COMMAND_HP + 5 * training_rank(task, "health")
 
 
-func _produce(world: String, faction: int, factory: String, amount: int) -> Array:
-	return _draw_production(_factory_cards(world, faction, factory), amount)
-
-
 func _factory_cards(world: String, faction: int, factory: String) -> Array:
 	var key := "factory/%s/%d/%s" % [world, faction, factory]
 	if not _pools.has(key):
@@ -603,8 +636,10 @@ func _production_choices(faction: int, world: String, local: bool) -> Array:
 						cards.append(id)
 			_pools[key] = cards
 		return _pools[key]
-	var factory := _factory(world)
-	return [] if factory.is_empty() else _factory_cards(world, faction, factory)
+	var cards := []
+	for factory in _factories(world):
+		cards.append_array(_factory_cards(world, faction, factory))
+	return cards
 
 
 func factory_catalog(faction: int, world: String, local := false, preview := "") -> Array:
@@ -712,12 +747,34 @@ func available_milestone(faction: int) -> int:
 
 
 func eligible_commanders(faction: int, world: String) -> Array:
+	var existing := _unavailable_commander_names(faction)
+	var key := "commanders/%d/%s" % [faction, world]
+	if not _pools.has(key):
+		_pools[key] = GALAXY.leader_variants(lib, faction, world)
+	return _pools[key].filter(func(id): return not lib.get_card(id)["name"] in existing)
+
+
+func _unavailable_commander_names(faction: int) -> Array:
 	var existing := fleets(faction).map(func(task): return lib.get_card(task["leader"]).get("name", ""))
 	existing.append_array(state["factions"][faction].get("retired_leaders", []))
 	for delivery in state["shipments"]:
 		if int(delivery["faction"]) == faction and delivery.has("leader"):
 			existing.append(lib.get_card(delivery["leader"]).get("name", ""))
-	return GALAXY.leader_variants(lib, faction, world).filter(func(id): return not lib.get_card(id)["name"] in existing)
+	return existing
+
+
+func replacement_commanders(faction: int, world: String) -> Array:
+	var local := eligible_commanders(faction, world)
+	if not local.is_empty():
+		return local
+	# A fleet stranded far from its homeworld can still hire from the faction's regional roster.
+	var existing := _unavailable_commander_names(faction)
+	var candidates := []
+	for region in GALAXY.REGIONAL_COMMANDERS.values():
+		for id in region.get(faction, []):
+			if lib.has(id) and not id in candidates and not lib.get_card(id)["name"] in existing:
+				candidates.append(id)
+	return candidates
 
 
 func _retire_leader(faction: int, leader: String) -> void:
@@ -729,23 +786,41 @@ func _retire_leader(faction: int, leader: String) -> void:
 	side["retired_leaders"] = retired
 
 
-func can_send_replacement(faction: int, origin: String, index: int) -> bool:
+func replacement_blocker(faction: int, origin: String, index: int) -> String:
 	var task := fleet(faction, index)
-	if not _can_manage(faction, origin) or not idle(task) or task["leader_alive"]:
-		return false
-	if int(state["factions"][faction]["credits"]) < price("commission") or eligible_commanders(faction, origin).is_empty():
-		return false
+	if task["leader_alive"]:
+		return "This fleet already has a commander."
+	if not _can_manage(faction, origin):
+		return "Recruit at an uncontested planet you control."
+	if not task["route"].is_empty() or not task["engagement"].is_empty():
+		return "Wait for this fleet to reach a safe orbit."
 	if state["shipments"].any(func(delivery): return delivery.has("leader") and int(delivery["faction"]) == faction and int(delivery["fleet"]) == index):
-		return false
-	return origin == task["world"] or not path(faction, origin, task["world"], true).is_empty()
+		return "A replacement is already on the way."
+	if int(state["factions"][faction]["credits"]) < price("commission"):
+		return "Insufficient funds to recruit."
+	if not task["world"].is_empty() and origin != task["world"] and path(faction, origin, task["world"], true).is_empty():
+		return "Choose a planet connected to the fleet through friendly territory."
+	if replacement_commanders(faction, origin).is_empty():
+		return "No replacement commanders are available."
+	return ""
+
+
+func can_send_replacement(faction: int, origin: String, index: int) -> bool:
+	return replacement_blocker(faction, origin, index).is_empty()
 
 
 func send_replacement(faction: int, origin: String, index: int, leader: String) -> bool:
-	if not can_send_replacement(faction, origin, index) or not leader in eligible_commanders(faction, origin):
+	if not can_send_replacement(faction, origin, index) or not leader in replacement_commanders(faction, origin):
 		return false
 	var task := fleet(faction, index)
 	var side: Dictionary = state["factions"][faction]
 	side["credits"] = int(side["credits"]) - price("commission")
+	if task["world"].is_empty():
+		task["world"] = origin
+		if task["cards"].is_empty():
+			var site: Dictionary = state["worlds"][origin]
+			task["cards"] = commissioning_cards(origin)
+			site["cards"] = _without_cards(site["cards"], task["cards"])
 	var delivery := {"faction": faction, "fleet": index, "world": origin, "leader": leader,
 		"route": path(faction, origin, task["world"], true)}
 	if delivery["route"].is_empty():
@@ -843,7 +918,7 @@ func transfer_candidates(faction: int, index: int, candidates: Array) -> Array:
 func transfer(faction: int, origin: String, ids: Array, index := 0) -> bool:
 	var task := fleet(faction, index)
 	var defense: Dictionary = state["worlds"][origin]
-	if state["status"] != "active" or not idle(task) or int(defense["owner"]) != faction or _contested(origin):
+	if not idle(task) or task["world"] != origin or not _can_manage(faction, origin):
 		return false
 	if ids.is_empty() or transfer_candidates(faction, index, ids).size() != ids.size():
 		return false
@@ -852,16 +927,8 @@ func transfer(faction: int, origin: String, ids: Array, index := 0) -> bool:
 		if not id in remaining:
 			return false
 		remaining.erase(id)
-	var route := path(faction, origin, task["world"], true)
-	if origin != task["world"] and route.is_empty():
-		return false
 	defense["cards"] = remaining
-	if route.is_empty():
-		task["cards"].append_array(ids)
-	else:
-		var shipment := {"faction": faction, "fleet": index, "world": origin, "cards": ids.duplicate(), "route": route}
-		_depart(shipment)
-		state["shipments"].append(shipment)
+	task["cards"].append_array(ids)
 	return true
 
 
@@ -1076,24 +1143,15 @@ func _retreat(faction: int, task: Dictionary, from: String, route := []) -> void
 
 func _bot_order(faction: int, index: int) -> void:
 	var task := fleet(faction, index)
-	if task["world"].is_empty():
-		if index > 0:
-			return
+	if not task["leader_alive"]:
 		for world in state["worlds"]:
-			if buy(faction, world, "commission"):
-				return
-			if buy(faction, world, "garrison") or buy(faction, world, "troops"):
-				return
+			if can_send_replacement(faction, world, index):
+				send_replacement(faction, world, index, replacement_commanders(faction, world)[0])
+				break
 		return
 	if not idle(task):
 		return
 	var origin: String = task["world"]
-	if not task["leader_alive"]:
-		for world in state["worlds"]:
-			if can_send_replacement(faction, world, index):
-				send_replacement(faction, world, index, eligible_commanders(faction, world)[0])
-				break
-		return
 	if int(state["worlds"][origin]["owner"]) == faction and task["cards"].size() < 18:
 		var reserve: Array = state["worlds"][origin]["cards"]
 		if reserve.size() < 8:
@@ -1166,7 +1224,8 @@ func incoming_attack(response := "pending") -> String:
 
 func holdout_reserves(key: String) -> Array:
 	var battle: Dictionary = state["battles"][key]
-	return state["worlds"][battle["world"]]["orbital_cards" if battle.get("orbital", false) else "cards"]
+	var site: Dictionary = state["worlds"][battle["world"]]
+	return site["orbital_cards"] + site["cards"] if battle.get("orbital", false) else site["cards"]
 
 
 func hold_out(key: String) -> bool:
@@ -1206,13 +1265,14 @@ func _tick_holdouts() -> bool:
 		var battle: Dictionary = state["battles"][key]
 		if battle.get("response") != "holding":
 			continue
-		var reserves := holdout_reserves(key)
+		var site: Dictionary = state["worlds"][battle["world"]]
 		while float(state["time"]) >= float(battle["next_loss"]):
-			if not reserves.is_empty():
-				reserves.pop_back()
+			var defending: Array = site["orbital_cards"] if battle.get("orbital", false) and not site["orbital_cards"].is_empty() else site["cards"]
+			if not defending.is_empty():
+				defending.pop_back()
 				battle["next_loss"] = float(battle["next_loss"]) + HOLDOUT_PERIOD
 				changed = true
-			if reserves.is_empty():
+			if holdout_reserves(key).is_empty():
 				if battle["fleet_defense"]:
 					battle["response"] = "pending"
 				else:
@@ -1240,19 +1300,23 @@ func battle_config(key: String, human: bool) -> Dictionary:
 	var planet: Dictionary = state["worlds"][battle["world"]]
 	var assault := fleet(attacker, int(battle.get("attack_index", 0)))
 	var defending := fleet(defender, int(battle.get("defense_index", 0))) if battle["fleet_defense"] else {}
-	var orbit: bool = battle.get("orbital", false)
-	var defense_cards: Array = defending["cards"] if battle["fleet_defense"] else planet["orbital_cards" if orbit else "cards"]
+	var defense_fleet: bool = battle.get("orbital", false)
+	var defense_cards: Array = defending["cards"] if battle["fleet_defense"] else planet["orbital_cards" if defense_fleet else "cards"]
+	# Preserve the origin of each copy when reserve and fleet rosters overlap.
+	var reserve := _fitted_cards(_fitted_cards([], defense_cards), planet["cards"]) if battle["fleet_defense"] or defense_fleet else []
+	var orbit := defense_fleet and not reserve.any(func(id): return lib.get_card(id).get("arena") == "ground")
 	var attack_cards: Array = assault["cards"]
 	if orbit:
 		attack_cards = attack_cards.filter(func(id):
 			var card := lib.get_card(id)
 			return card.get("arena") == "space" or card.has("pilot") or card.get("type") != "unit")
 	var attacker_spec := _battle_side(attacker, attack_cards, assault, 20, orbit)
-	var defender_hp := 20 if battle["fleet_defense"] or orbit else (18 if "garrison" in planet["facilities"] else 12)
+	var defender_hp := 20 if battle["fleet_defense"] or defense_fleet else (18 if "garrison" in planet["facilities"] else 12)
 	var defender_spec := _battle_side(defender, defense_cards, defending, defender_hp, orbit)
+	defender_spec["reserve_cards"] = reserve
 	if not defender_spec["leader"]:
 		defender_spec["command_world"] = battle["world"]
-		defender_spec["command_art"] = lib.get_card(defense_cards[0]).get("art", defense_cards[0]) if not defense_cards.is_empty() else ""
+		defender_spec["command_art"] = _local_command_art(battle["world"], defender, defense_cards + planet["cards"])
 		defender_spec["command_name"] = GALAXY.display_name(battle["world"])
 	defender_spec["command_shields"] += int("fortification" in planet["facilities"])
 	var human_is_defender := human and defender == int(state["player"])
@@ -1260,6 +1324,36 @@ func battle_config(key: String, human: bool) -> Dictionary:
 	players[0]["ai"] = not human
 	return {"rules": battle_rules(orbit), "players": players, "seed": int(battle["seed"]),
 		"first": 1 if human_is_defender else 0, "track_roster_losses": true, "objective": {"type": "conquest"}}
+
+
+func _local_command_art(world: String, faction: int, cards: Array) -> String:
+	var key := "base/%s" % world
+	if not _pools.has(key):
+		var location: String = {"Yavin": "Yavin 4", "Bespin": "Cloud City"}.get(world, world)
+		_pools[key] = ""
+		for id in lib.cards:
+			var card := lib.get_card(id)
+			if card.get("type") == "base" and not card.get("custom", false) and card.get("subtitle") == location:
+				_pools[key] = card.get("art", id)
+				break
+	if not _pools[key].is_empty():
+		return _pools[key]
+	var strongest := _strongest_ground_card(cards)
+	if strongest.is_empty():
+		strongest = _strongest_ground_card(_factory_cards(world, maxi(0, faction), "troopers"))
+	return "" if strongest.is_empty() else lib.get_card(strongest).get("art", strongest)
+
+
+func _strongest_ground_card(cards: Array) -> String:
+	var biggest := -1
+	var strongest := ""
+	for id in cards:
+		var card := lib.get_card(id)
+		var cost := int(card.get("cost", 0))
+		if card.get("type") == "unit" and card.get("arena") == "ground" and cost > biggest:
+			biggest = cost
+			strongest = id
+	return strongest
 
 
 static func battle_rules(orbit: bool) -> RuleSet:
@@ -1290,6 +1384,7 @@ func _battle_side(faction: int, cards: Array, task: Dictionary, local_hp: int, o
 		"command_hp": local_hp if leader.is_empty() else command_max_hp(task),
 		"base_damage": 0 if leader.is_empty() else int(task["command_damage"]),
 		"command_shields": 0 if leader.is_empty() else int(training.get("command_shield", 0)),
+		"command_power_bonus": 0 if leader.is_empty() else int(training.get("command_power", 0)),
 		"extra_resources": int(training.get("resources", 0)), "card_upgrades": training.get("units", {}),
 		"training_equipment": training.get("equipment", {}),
 		"preplaced": preplaced, "profile": "defensive" if task.is_empty() else "tempo"}
@@ -1332,7 +1427,14 @@ func finish_battle(key: String, match_game: Match, human: bool, withdrawal := []
 	var planet: Dictionary = state["worlds"][world]
 	var defense := fleet(defender, int(battle.get("defense_index", 0))) if battle["fleet_defense"] else planet
 	_apply_losses(attacker_fleet, match_game, attacker_side)
-	_apply_losses(defense, match_game, 1 - attacker_side, "orbital_cards" if battle.get("orbital", false) else "cards")
+	var defender_side := 1 - attacker_side
+	var reserves: Array = match_game.roster_reserve_losses[defender_side]
+	var main_losses := _without_cards(match_game.roster_losses[defender_side], reserves)
+	var roster := "orbital_cards" if battle.get("orbital", false) else "cards"
+	for id in main_losses:
+		defense[roster].erase(id)
+	for id in reserves:
+		planet["cards"].erase(id)
 	_update_command(attacker, attacker_fleet, match_game, attacker_side)
 	if battle["fleet_defense"]:
 		_update_command(defender, defense, match_game, 1 - attacker_side)

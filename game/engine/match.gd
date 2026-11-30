@@ -76,6 +76,7 @@ var _need_advance := false
 var _last_actor := 0
 var _extra_action := false
 var roster_losses := [[], []]
+var roster_reserve_losses := [[], []]
 var roster_leader_lost := [false, false]
 var _tracked_roster := {}
 
@@ -96,6 +97,7 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 	rng.seed = seed_value
 	players.clear()
 	roster_losses = [[], []]
+	roster_reserve_losses = [[], []]
 	roster_leader_lost = [false, false]
 	_tracked_roster.clear()
 	var track_roster: bool = cfg.get("track_roster_losses", false)
@@ -131,6 +133,8 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 			if ps.leader:
 				ps.leader.deployed = true
 				ps.leader.epic_used = true
+				ps.leader.command_power_restricted = rules.name == "conquest"
+				ps.leader.command_power_bonus = int(pc.get("command_power_bonus", 0))
 				var arena := arena_for(ps.leader)
 				_put_in_play(ps.leader, arena if arena in rules.arenas else str(rules.arenas[0]), false, false)
 				if pc.get("opening_leader_shield", false):
@@ -147,14 +151,17 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 			if hp_target != ps.base.printed_hp():
 				ps.base.mods.append({"h": hp_target - ps.base.printed_hp(), "dur": "permanent"})
 		var oil_bath_card: String = pc.get("oil_bath_card", "")
-		for cid in pc.get("deck", []):
+		var primary_deck: Array = pc.get("deck", [])
+		var starting_deck: Array = primary_deck + pc.get("reserve_cards", [])
+		for deck_index in starting_deck.size():
+			var cid: String = starting_deck[deck_index]
 			if not lib.has(cid):
 				push_warning("Match: unknown card id %s skipped" % cid)
 				continue
 			var c := _new_inst(cid, i)
 			c.zone = "deck"
 			if track_roster:
-				_tracked_roster[c.uid] = true
+				_tracked_roster[c.uid] = "reserve" if deck_index >= primary_deck.size() else true
 			if cid == oil_bath_card:
 				c.flags["campaign_oil_bath"] = true
 				oil_bath_card = ""
@@ -217,7 +224,7 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		if int(pcs[p].get("extra_resources", 0)) > 0:
 			seq.append({"op": "_deck_to_resources", "p": p, "n": int(pcs[p]["extra_resources"])})
 	for p in [initiative, 1 - initiative]:
-		if players[p].base.is_commander():
+		if players[p].base.is_commander() and not players[p].base.command_power_restricted:
 			seq.append({"op": "_command_deployed", "p": p})
 	seq.append({"op": "_start_action"})
 	push_frame(seq, {"ctl": initiative})
@@ -238,13 +245,16 @@ func succeed_commander(outgoing: CardInst, id: String) -> void:
 	successor.damage = mini(outgoing.damage, successor.command_hp - 1)
 	successor.deployed = true
 	successor.epic_used = true
+	successor.command_power_restricted = outgoing.command_power_restricted
+	successor.command_power_bonus = outgoing.command_power_bonus
 	player.base = successor
 	player.leader = successor
 	var arena := outgoing.zone
 	outgoing.command_hp = 0
 	defeat(outgoing)
 	_put_in_play(successor, arena, false, false)
-	_notify_leader_deployed(player.index, successor, true)
+	if not successor.command_power_restricted:
+		_notify_leader_deployed(player.index, successor, true)
 
 
 func _register_inst(cid: String, data: Dictionary, owner_idx: int) -> CardInst:
@@ -721,6 +731,11 @@ func legal_actions(p: int) -> Array:
 			if _can_pay_action(p, source, actions[i]):
 				out.append({"a": "ability", "uid": source.uid, "idx": i})
 	for leader in ps.leaders():
+		if leader.is_commander():
+			var boost_cost := command_boost_cost(leader)
+			if boost_cost >= 0 and ps.resources.size() >= boost_cost:
+				out.append({"a": "deploy"} if leader == ps.leader else {"a": "deploy", "uid": leader.uid})
+			continue
 		if leader.deployed or leader.flags.get("campaign_retired", false):
 			continue
 		var acts := leader.abilities_with("action")
@@ -2138,12 +2153,15 @@ func defeat(u: CardInst, departing_host := false, skip_replacement := false, sna
 
 
 func _record_roster_loss(unit: CardInst) -> void:
+	var source: Variant = _tracked_roster.get(unit.uid)
 	if not _tracked_roster.erase(unit.uid):
 		return
 	if unit.is_leader():
 		roster_leader_lost[unit.owner] = true
 	else:
 		roster_losses[unit.owner].append(unit.id)
+		if source is String and source == "reserve":
+			roster_reserve_losses[unit.owner].append(unit.id)
 
 
 func defeat_resource(resource: CardInst, controller: int) -> void:
@@ -2685,9 +2703,24 @@ func _use_action_ability(p: int, c: CardInst, idx: int) -> void:
 	push_ability(c, ab, {"ctl": p})
 
 
+func command_boost_cost(leader: CardInst) -> int:
+	if not leader.is_commander() or not leader.in_play() or not leader.command_power_restricted \
+			or int(leader.data.get("leader_unit", {}).get("hp", 0)) <= 0:
+		return -1
+	return int(leader.data.get("epic_cost", -1))
+
+
 func _deploy_leader(p: int, l: CardInst = null) -> void:
 	if l == null:
 		l = players[p].leader
+	if l.is_commander():
+		var cost := command_boost_cost(l)
+		if cost < 0 or players[p].resources.size() < cost:
+			return
+		l.command_power_restricted = false
+		heal(l, int(l.data["leader_unit"]["hp"]))
+		_notify_leader_deployed(p, l, true)
+		return
 	if l.deployed:
 		return
 	l.deployed = true

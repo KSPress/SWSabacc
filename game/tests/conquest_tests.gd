@@ -9,12 +9,13 @@ func _init() -> void:
 	lib.load_file("res://ip/data/cards.json")
 	lib.load_file("res://data/custom_cards.json", true)
 	for count in ConquestRun.SIZES:
-		var campaign := ConquestRun.start(lib, 0, count, 41)
+		var campaign := _fixed_run(0, count, 41)
 		check(campaign.state["worlds"].size() == count, "world count %d" % count)
-		check(campaign.fleet(0)["cards"].size() == 21, "starting fleet")
+		check(campaign.fleet(0)["cards"].size() == 22, "starting fleet")
 		for faction in ConquestGalaxy.FACTIONS.size():
 			var cards: Array = campaign.fleet(faction)["cards"]
 			check(campaign._fitted_cards([], cards) == cards, "starting fleet obeys duplicate caps")
+			check(cards.count(["SOR_136", "SOR_053", "TWI_256"][faction]) == 1, "starter has its faction weapon")
 		var found := {"Coruscant": true}
 		var pending := ["Coruscant"]
 		while not pending.is_empty():
@@ -24,7 +25,7 @@ func _init() -> void:
 					pending.append(name)
 		check(found.size() == count, "world routes remain connected")
 
-	var run := ConquestRun.start(lib, 0, 8, 72)
+	var run := _fixed_run(0, 8, 72)
 	check(not run.order(0, "Kamino") and run.order(0, "Corellia"), "routes require friendly intermediate worlds")
 	check(run.fleet(0)["world"] == "Coruscant" and run.player_battle().is_empty(), "orders require travel time")
 	run.tick(1)
@@ -60,14 +61,16 @@ func _init() -> void:
 	finish_construction(run, "Corellia")
 	check(run.state["worlds"]["Corellia"]["cards"].size() == 6, "completed garrisons add a defensive reserve")
 	var local_cards: Array = run.state["worlds"]["Coruscant"]["cards"]
-	check(run.transfer(0, "Coruscant", [local_cards[0]]) and run.state["shipments"].size() == 1, "remote reserve cards travel by lane")
+	check(not run.transfer(0, "Coruscant", [local_cards[0]]) and run.state["shipments"].is_empty(),
+		"reserves cannot travel on their own")
 	var fleet_size: int = run.fleet(0)["cards"].size()
-	run.tick(20)
-	check(run.fleet(0)["cards"].size() == fleet_size + 1 and run.state["shipments"].is_empty(), "shipment joins the stationed fleet")
+	var available := run.transfer_candidates(0, 0, run.state["worlds"]["Corellia"]["cards"])
+	check(not available.is_empty() and run.transfer(0, "Corellia", [available[0]])
+		and run.fleet(0)["cards"].size() == fleet_size + 1, "reserves join a fleet in the same orbit")
 	var restored := ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
 	check(restored.player_battle() == run.player_battle() and restored.fleet(0)["cards"] == run.fleet(0)["cards"], "save round trip preserves campaign")
 
-	run = ConquestRun.start(lib, 0, 8, 82)
+	run = _fixed_run(0, 8, 82)
 	for world in ["Geonosis", "Kamino", "Mandalore"]:
 		var planet: Dictionary = run.state["worlds"][world]
 		planet["owner"] = 0
@@ -89,7 +92,7 @@ func _init() -> void:
 	run.state["factions"][0]["credits"] = 250
 	check(run.buy(0, "Kamino", "droids") and not run.can_buy(0, "Kamino", "troopers"), "second card factory is blocked")
 
-	run = ConquestRun.start(lib, 0, 8, 112)
+	run = _fixed_run(0, 8, 112)
 	check(run.order(1, "Coruscant"), "enemy can attack player home")
 	run.tick(40)
 	key = run.player_battle()
@@ -97,7 +100,7 @@ func _init() -> void:
 	check(cfg["players"][0]["leader"] == "SOR_010" and not cfg["players"][0]["ai"], "human takes the defender seat")
 	check(cfg["players"][1]["leader"] == "SOR_005", "the attacking fleet keeps its own leader")
 
-	run = ConquestRun.start(lib, 0, 8, 87)
+	run = _fixed_run(0, 8, 87)
 	check(run.order(1, "Mandalore"), "bot can attack a neutral world")
 	run.tick(float(run.fleet(1)["arrival"]) + 0.1)
 	var ai_key: String = run.state["battles"].keys()[0]
@@ -117,6 +120,8 @@ func _init() -> void:
 	test_fleet_copy_limits()
 	test_factory_catalog()
 	test_playable_commander()
+	test_command_boost()
+	test_replacement_without_milestone()
 	test_command_training()
 	test_command_retreat()
 	test_voluntary_withdrawal()
@@ -128,12 +133,127 @@ func _init() -> void:
 	test_attack_responses()
 	test_fleet_sales()
 	test_attack_reservations()
+	test_reserve_defense_and_trade()
+	test_randomized_maps()
 	print("CONQUEST: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
 
+func _fixed_run(player: int, size: int, seed_value: int, leader := "") -> ConquestRun:
+	return ConquestRun.start(lib, player, size, seed_value, leader, false)
+
+
+func test_randomized_maps() -> void:
+	var galaxy := ConquestGalaxy
+	var homeworlds := ["Coruscant", "Yavin", "Nal Hutta"]
+	for size in [8, 16]:
+		var layouts := {}
+		var mandalore_open := false
+		var made_connector := false
+		var kashyyyk_without_mandalore := false
+		for seed_value in 64:
+			var worlds := galaxy.roll_worlds(size, seed_value)
+			layouts[worlds] = true
+			mandalore_open = mandalore_open or "Mandalore" in worlds
+			kashyyyk_without_mandalore = kashyyyk_without_mandalore or ("Kashyyyk" in worlds and "Mandalore" not in worlds)
+			var links := galaxy.playable_lanes(worlds)
+			var adj := {}
+			for world in worlds:
+				adj[world] = []
+			var complete: bool = worlds.size() == size and homeworlds.all(func(home): return home in worlds)
+			for link in links:
+				if not adj.has(link[0]) or not adj.has(link[1]):
+					complete = false
+					continue
+				adj[link[0]].append(link[1])
+				adj[link[1]].append(link[0])
+				var path := galaxy.points_between(link[0], link[1], links)
+				complete = complete and path.size() >= 2 and path[0] == galaxy.WORLDS[link[0]] and path[-1] == galaxy.WORLDS[link[1]]
+				made_connector = made_connector or link not in galaxy.LANES
+			var reached := {"Coruscant": true}
+			var frontier := ["Coruscant"]
+			while not frontier.is_empty():
+				var origin: String = frontier.pop_back()
+				for next in adj[origin]:
+					if not reached.has(next):
+						reached[next] = true
+						frontier.append(next)
+			var opening := homeworlds.all(func(home): return adj[home].any(func(neighbor): return neighbor not in homeworlds))
+			var specials := worlds.filter(func(world): return not galaxy.planet_icon(world, -1).is_empty())
+			check(complete and reached.size() == size and opening and specials.size() >= 2,
+				"Random %d-planet map %d is connected and gives each faction a neutral opening" % [size, seed_value])
+		check(layouts.size() > 55 and mandalore_open and kashyyyk_without_mandalore and made_connector,
+			"Random %d-planet maps vary their worlds, including Kashyyyk with Mandalore inactive" % size)
+		var run := ConquestRun.start(lib, 1, size, 13)
+		var restored := ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
+		var inactive: Array = galaxy.worlds_for_size(32).filter(func(world): return not run.state["worlds"].has(world))
+		check(restored.state["worlds"].keys().size() == size and restored.lanes() == run.lanes()
+			and galaxy.roll_worlds(size, 13) == run.state["worlds"].keys(),
+			"Saving and resuming keeps the rolled planets and exact lanes")
+		check(not run.order(1, inactive[0]) and run.neighbors(inactive[0]).is_empty(),
+			"An inactive planet cannot be routed to, captured, or counted")
+	var full := ConquestRun.start(lib, 1, 32, 13)
+	check(full.state["worlds"].keys() == galaxy.worlds_for_size(32) and not full.state["randomized_map"],
+		"The 32-planet map keeps its existing full layout")
+
+
+func test_reserve_defense_and_trade() -> void:
+	var run := _fixed_run(1, 8, 75)
+	var site: Dictionary = run.state["worlds"]["Mandalore"]
+	site["owner"] = 1
+	site["cards"] = ["SOR_239", "SOR_244"]
+	run.state["factions"][1]["credits"] = 200
+	check(run.buy(1, "Mandalore", "troopers") and run.buy(1, "Mandalore", "droids")
+		and not run.can_buy(1, "Mandalore", "training"), "Mandalore can queue two different factories")
+	finish_construction(run, "Mandalore")
+	var droids := run.factory_catalog(1, "Mandalore", false, "droids")
+	check(not droids.is_empty() and run.manufacture(1, "Mandalore", droids[0]), "Mandalore can produce cards from its second factory")
+	site["cards"] = ["SOR_239", "SOR_244"]
+	var primary := run.fleet(1)
+	primary["world"] = "Mandalore"
+	primary["cards"] = ["SOR_239", "SOR_239", "SOR_239"]
+	var secondary := run._new_fleet("Yavin", ["SOR_239", "SOR_231"], "SOR_009")
+	run.state["factions"][1]["extra_fleets"].append(secondary)
+	check(not run.trade_card(1, 1, 0, "SOR_231"), "card trades require a shared orbit")
+	secondary["world"] = "Mandalore"
+	check(not run.trade_card(1, 1, 0, "SOR_239") and run.trade_card(1, 1, 0, "SOR_231")
+		and secondary["cards"] == ["SOR_239"] and primary["cards"].count("SOR_231") == 1,
+		"trades move exactly one card and enforce the recipient's copy limit")
+	check(run.trade_card(1, 0, 1, "SOR_239"), "trades work in both directions")
+	run._begin_battle(0, "Mandalore")
+	var key := run.incoming_attack()
+	var config := run.battle_config(key, true)
+	check(config["players"][0]["reserve_cards"] == ["SOR_239", "SOR_244"], "local reserves reinforce a defending fleet")
+	check(not run.trade_card(1, 1, 0, "SOR_239"), "combat locks trades")
+	var battle := Match.new()
+	battle.setup(lib, config)
+	var reserve_losses := 0
+	for card in battle.by_uid.values():
+		var source: Variant = battle._tracked_roster.get(card.uid)
+		if card.owner == 0 and source is String and source == "reserve":
+			battle._record_roster_loss(card)
+			reserve_losses += 1
+	check(reserve_losses == 2, "reserves retain per-copy origin records through the shuffle")
+	battle.set_winner(0, "defended")
+	run.finish_battle(key, battle, true)
+	check(site["cards"].is_empty() and primary["cards"].count("SOR_239") == 2,
+		"defeated reserve copies never remove copies from the field fleet")
+	check(run._local_command_art("Mandalore", 1, ["SOR_244"]) == "TWI_020"
+		and run._local_command_art("Nal Hutta", 2, ["SOR_239", "SOR_231", "SOR_244"]) == "SOR_244",
+		"local command uses a planetary base or the highest-cost ground unit")
+	site["cards"] = ["SOR_239"]
+	primary["world"] = "Yavin"
+	secondary["world"] = "Yavin"
+	site["orbital_cards"] = ["SOR_231"]
+	run._begin_battle(0, "Mandalore")
+	key = run.incoming_attack()
+	config = run.battle_config(key, true)
+	check(config["players"][0]["reserve_cards"] == ["SOR_239"] and "ground" in config["rules"].arenas,
+		"ground reserves can defend with a Defense Fleet")
+
+
 func test_attack_responses() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 85)
+	var run := _fixed_run(0, 8, 85)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	check(run.order(1, "Mandalore"), "A rival can send its fleet to a neutral world")
@@ -171,7 +291,7 @@ func test_attack_responses() -> void:
 	check(run.concede_attack(attack) and int(run.state["worlds"]["Coruscant"]["owner"]) == 2
 		and not run.state["battles"].has(attack), "Conceding hands over the planet and clears the battle")
 
-	run = ConquestRun.start(lib, 0, 8, 85)
+	run = _fixed_run(0, 8, 85)
 	run.fleet(0)["world"] = "Corellia"
 	run.state["worlds"]["Coruscant"]["cards"].resize(1)
 	run._begin_battle(2, "Coruscant")
@@ -181,7 +301,7 @@ func test_attack_responses() -> void:
 
 
 func test_fleet_sales() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 85)
+	var run := _fixed_run(0, 8, 85)
 	var task := run.fleet(0)
 	var card: String = task["cards"][0]
 	task["cards"] = [card, card]
@@ -195,7 +315,7 @@ func test_fleet_sales() -> void:
 
 
 func test_attack_reservations() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 85)
+	var run := _fixed_run(0, 8, 85)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	run.state["worlds"]["Naboo"]["owner"] = 1
@@ -213,9 +333,9 @@ func test_attack_reservations() -> void:
 
 func test_expanded_conquest() -> void:
 	for options in [[0, "JTL_006", "Coruscant"], [1, "JTL_012", "Yavin"], [2, "SEC_002", "Nal Hutta"]]:
-		var run := ConquestRun.start(lib, options[0], 16, 12, options[1])
+		var run := _fixed_run(options[0], 16, 12, options[1])
 		check(run.fleet(options[0])["leader"] == options[1] and run.fleet(options[0])["world"] == options[2], "selected printing starts at home")
-	var run := ConquestRun.start(lib, 0, 16, 17)
+	var run := _fixed_run(0, 16, 17)
 	var worlds: Dictionary = run.state["worlds"]
 	for name in ["Corellia", "Mandalore", "Geonosis"]:
 		worlds[name]["owner"] = 0
@@ -247,7 +367,7 @@ func test_expanded_conquest() -> void:
 	check(run.state["factions"][0]["milestones"] == [3, 5] and run.available_milestone(0) == 7,
 		"earlier saves keep already commissioned fleets without awarding their slots twice")
 
-	run = ConquestRun.start(lib, 0, 8, 119)
+	run = _fixed_run(0, 8, 119)
 	check(not run.visible_to(0, "Yavin") and run.buy(0, "Coruscant", "probe"), "enemy locations begin concealed and probes cost credits")
 	check(run.launch_probe(0, "Coruscant", "Yavin") and not run.visible_to(0, "Yavin"), "probes travel before revealing intel")
 	for side in run.state["factions"]:
@@ -260,10 +380,11 @@ func test_expanded_conquest() -> void:
 	finish_construction(run, "Coruscant")
 	check(run.visible_to(0, "Yavin"), "completed satellite intelligence covers connected worlds")
 
-	run = ConquestRun.start(lib, 0, 8, 85)
+	run = _fixed_run(0, 8, 85)
 	run.state["factions"][1]["credits"] = 300
 	check(run.buy(1, "Yavin", "orbital"), "build an orbital defense fleet")
 	finish_construction(run, "Yavin")
+	run.state["worlds"]["Yavin"]["cards"].clear()
 	check(run.order(1, "Mandalore") and run.order(0, "Yavin"),
 		"orbital defenses remain when a fleet departs")
 	run.tick(40)
@@ -274,7 +395,7 @@ func test_expanded_conquest() -> void:
 
 
 func test_construction_timer() -> void:
-	var run := ConquestRun.start(lib, 1, 8, 74)
+	var run := _fixed_run(1, 8, 74)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	var home := "Yavin"
@@ -311,7 +432,7 @@ func check(value: bool, description: String) -> void:
 
 
 func test_fleet_copy_limits() -> void:
-	var run := ConquestRun.start(lib, 1, 16, 71)
+	var run := _fixed_run(1, 16, 71)
 	var world := "Yavin"
 	var sibling := "Coruscant"
 	var sites: Dictionary = run.state["worlds"]
@@ -320,14 +441,13 @@ func test_fleet_copy_limits() -> void:
 		side["next_order"] = 9999
 	var task := run.fleet(1)
 	task["cards"] = ["SOR_239", "SOR_239", "SOR_196"]
-	sites[world]["cards"] = ["SEC_250", "SOR_196"]
-	sites[sibling]["cards"] = ["SEC_250", "SOR_239"]
+	sites[world]["cards"] = ["SEC_250", "SEC_250", "SOR_196"]
+	sites[sibling]["cards"] = ["SOR_239"]
 	check(not run.transfer(1, world, ["SOR_196"]), "a unique card has a one-copy fleet cap")
-	check(run.transfer(1, sibling, ["SEC_250"]), "a reprint can fill the third non-unique spot")
+	check(run.transfer(1, world, ["SEC_250"]), "a reprint can fill the third non-unique spot")
 	check(not run.transfer(1, world, ["SEC_250"]) and not run.transfer(1, sibling, ["SOR_239"]),
-		"the in-flight third copy blocks a fourth from either world")
+		"the reprint counts toward the same three-copy limit")
 	check(sites[world]["cards"] == ["SEC_250", "SOR_196"], "blocked transfers leave reserves alone")
-	run.tick(40)
 	check(task["cards"].size() == 4 and task["cards"].back() == "SEC_250", "the legal reserve joins the fleet")
 	run.state["shipments"].append({"faction": 1, "fleet": 0, "world": world, "cards": ["SOR_239"], "route": []})
 	run._deliver(run.state["shipments"][0])
@@ -344,7 +464,7 @@ func test_fleet_copy_limits() -> void:
 
 
 func test_factory_catalog() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 74)
+	var run := _fixed_run(0, 8, 74)
 	var home := "Coruscant"
 	check(run.factory_catalog(0, home).is_empty() and not run.manufacture(0, home, "SOR_128"),
 		"Manufacturing requires a factory")
@@ -370,7 +490,7 @@ func test_factory_catalog() -> void:
 
 
 func test_playable_commander() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 74)
+	var run := _fixed_run(0, 8, 74)
 	run._begin_battle(0, "Yavin")
 	var m := Match.new()
 	m.setup(lib, run.battle_config(run.player_battle(), false))
@@ -391,8 +511,8 @@ func test_playable_commander() -> void:
 	check(shot in m.legal_actions(0) and m.do_action(shot), "Commanders can attack a normal unit")
 	if not m.pending.is_empty():
 		m.submit_choice([])
-	check(vader.exhausted and vader.damage == foe.printed_power() and foe.damage == vader.printed_power(),
-		"Attacking a unit deals and receives normal combat damage")
+	check(vader.exhausted and vader.damage == foe.power() and foe.damage == 1,
+		"Opening commanders swing for one while receiving normal combat damage")
 	var xwing := m._new_inst("SOR_237", 1)
 	m._put_in_play(xwing, "space", false)
 	check(vader.uid in m.attack_targets(xwing) and vader.uid in m.attack_targets(foe),
@@ -428,8 +548,66 @@ func test_playable_commander() -> void:
 		"The front-side action resolves from the base slot against both unit and base roles")
 
 
+func test_command_boost() -> void:
+	var run := _fixed_run(1, 8, 85)
+	run._begin_battle(1, "Coruscant")
+	var m := Match.new()
+	m.setup(lib, run.battle_config(run.player_battle(), true))
+	_ready_to_act(m)
+	var ps: PlayerState = m.players[0]
+	var luke := ps.leader
+	var uid := luke.uid
+	check(luke.power() == 1 and m.players[1].leader.power() == 1, "Both commanders begin with one base power")
+	var saber := m._new_inst("SOR_053", 0)
+	check(luke in Effects.upgrade_targets(m, 0, saber), "Luke can equip his saber in his command slot")
+	m.attach_upgrade(saber, luke, {"pre_equipped": true})
+	check(luke.power() == 1 + saber.printed_power(), "Equipment increases the restricted power")
+	var epic := {"a": "deploy"}
+	var threshold := m.command_boost_cost(luke)
+	while ps.resources.size() < threshold - 1:
+		m.move_to_resources(0, m._new_inst("SOR_095", 0))
+	check(epic not in m.legal_actions(0), "The printed resource requirement gates the boost")
+	m.move_to_resources(0, m._new_inst("SOR_095", 0), true)
+	m.deal_damage(luke, 12, null)
+	var max_hp := luke.max_hp()
+	luke.exhausted = true
+	check(epic in m.legal_actions(0) and m.do_action(epic), "The commander can take the Epic Action with the required resources")
+	check(luke.uid == uid and ps.base == luke and luke.exhausted and luke.upgrades.has(saber)
+		and luke.power() == 4 + saber.printed_power() and luke.damage == 5 and luke.max_hp() == max_hp,
+		"The boost heals seven and restores printed power without readying or replacing Luke")
+	check(m.command_boost_cost(luke) < 0 and m.all_units().count(luke) == 1, "The boost can only be used once per battle")
+	m = Match.new()
+	m.setup(lib, run.battle_config(run.player_battle(), true))
+	check(m.players[0].leader.power() == 1, "The next battle starts at one base power again")
+
+
+func test_replacement_without_milestone() -> void:
+	var run := _fixed_run(1, 8, 85)
+	for world in ["Yavin", "Corellia", "Geonosis"]:
+		run.state["worlds"][world]["owner"] = 1
+	var side: Dictionary = run.state["factions"][1]
+	side["milestones"] = [3]
+	var fleet := run.fleet(1)
+	fleet["leader_alive"] = false
+	run._retire_leader(1, fleet["leader"])
+	check(run.available_milestone(1) == 0 and not run.can_build_commander(1, "Yavin"), "The next fleet unlock is still locked")
+	check(run.send_replacement(1, "Yavin", 0, "SOR_009") and fleet["leader"] == "SOR_009"
+		and fleet["leader_alive"] and side["milestones"] == [3] and run.fleets(1).size() == 1,
+		"Leia replaces Luke at three worlds without adding a fleet or using an unlock")
+	fleet["leader_alive"] = false
+	run._retire_leader(1, fleet["leader"])
+	fleet["world"] = ""
+	fleet["cards"] = []
+	run.state["worlds"]["Geonosis"]["cards"] = ["SOR_095"]
+	var choices := run.replacement_commanders(1, "Geonosis")
+	check(not choices.is_empty() and run.send_replacement(1, "Geonosis", 0, choices[0])
+		and fleet["world"] == "Geonosis" and fleet["cards"] == ["SOR_095"]
+		and run.state["worlds"]["Geonosis"]["cards"].is_empty() and side["milestones"] == [3],
+		"A lost fleet can reform at a controlled planet with the reserves available there")
+
+
 func test_command_training() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 72)
+	var run := _fixed_run(0, 8, 72)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	var home := "Coruscant"
@@ -443,13 +621,15 @@ func test_command_training() -> void:
 		check(run.train(0, home, 0, perk) and run.train(0, home, 0, perk)
 			and not run.train(0, home, 0, perk), perk + " purchases respect their caps")
 	check(run.train(0, home, 0, "command_shield"), "training adds a recurring command shield")
+	check(run.train(0, home, 0, "command_power") and not run.train(0, home, 0, "command_power"),
+		"commander power training adds one permanent rank")
 	for perk in ["opening", "shield", "experience"]:
 		check(run.train(0, home, 0, perk, "SOR_231") and not run.train(0, home, 0, perk, "SOR_231"),
 			perk + " is purchased once for the TIE Advanced")
 	check(not run.train(0, home, 0, "equipment", "SOR_231", "SHD_174")
 		and run.train(0, home, 0, "equipment", "SOR_231", "SOR_121"), "permanent equipment enforces printed vehicle requirements")
 	var total := run.price("training") + 2 * run.price("health") + 2 * run.price("resources")
-	for perk in ["command_shield", "opening", "shield", "experience", "equipment"]:
+	for perk in ["command_shield", "command_power", "opening", "shield", "experience", "equipment"]:
 		total += run.price(perk)
 	check(run.state["factions"][0]["credits"] == 1000 - total, "the wallet is charged only for valid purchases")
 	run = ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
@@ -469,6 +649,7 @@ func test_command_training() -> void:
 	var tie: CardInst = ps.units.filter(func(unit): return unit.id == "SOR_231")[0]
 	check(ps.base.max_hp() == 40 and ps.leader.max_hp() == 40 and ps.resources.size() == 4,
 		"training health and starting resources persist across save and setup")
+	check(ps.leader.power() == 2, "trained commander power applies from the opening of the next battle")
 	check(tie.id == "SOR_231" and not tie.exhausted and tie.shield_count() == 1
 		and tie.upgrades.any(func(up): return up.id == "SOR_121") and tie.power() > tie.printed_power(),
 		"opening unit starts ready with attached equipment, Experience and Shield")
@@ -502,7 +683,7 @@ func test_command_training() -> void:
 
 
 func test_command_retreat() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 72)
+	var run := _fixed_run(0, 8, 72)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	run.state["worlds"]["Corellia"]["owner"] = 0
@@ -546,7 +727,7 @@ func test_command_retreat() -> void:
 
 
 func test_era_production() -> void:
-	var campaign := ConquestRun.start(lib, 0, 32, 73)
+	var campaign := _fixed_run(0, 32, 73)
 	var worlds: Dictionary = campaign.state["worlds"]
 	var funds: Dictionary = campaign.state["factions"][0]
 	for group in [["Coruscant", "officers"], ["Corellia", "government"], ["Naboo", "armory"]]:
@@ -562,7 +743,8 @@ func test_era_production() -> void:
 		var cards: Array = worlds[world]["cards"]
 		check(cards.size() == 4 and funds["credits"] == 200 - price and cards.all(func(id): return campaign._fits_factory(lib.get_card(id), factory)),
 			"%s produces only its category" % factory)
-		check(not campaign.can_buy(0, world, "troopers"), "new factories count toward the existing one-factory limit")
+		check(campaign.can_buy(0, world, "troopers") == (world != "Coruscant"),
+			"new factories each count as one slot alongside existing facilities")
 	var equipment := campaign._factory_pool("Naboo", 0, "armory")
 	for item_type in ["weapon", "armor", "modification"]:
 		check(equipment.any(func(id): return item_type in lib.get_card(id)["traits"]), "Armory includes " + item_type)
@@ -587,7 +769,7 @@ func test_era_production() -> void:
 		"dead Clone Wars characters and ancient characters are outside the recruitment roster")
 
 func test_voluntary_withdrawal() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 81)
+	var run := _fixed_run(0, 8, 81)
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
 	var worlds: Dictionary = run.state["worlds"]
@@ -642,7 +824,7 @@ func _ready_to_act(m: Match) -> void:
 
 
 func test_local_catalogs() -> void:
-	var run := ConquestRun.start(lib, 0, 32, 94)
+	var run := _fixed_run(0, 32, 94)
 	var worlds: Dictionary = run.state["worlds"]
 	for item in [
 		[0, "Lothal", ["JTL_163", "SOR_180", "SEC_136", "IC27_024", "SEC_193", "ASH_033", "LAW_076"]],
@@ -727,7 +909,7 @@ func test_dathomir_commanders() -> void:
 	asajj.damage = 7
 	check(m.do_action({"a": "ability", "uid": asajj.uid, "idx": 0})
 		and m.submit_choice([asajj.uid]) and m.submit_choice([target.uid])
-		and asajj.damage == 7 and target.damage == asajj.printed_power() + 2
+		and asajj.damage == 7 and target.damage == 3
 		and asajj.kw("restore") == 2, "Asajj converts her Restore to Raid for the selected attack")
 
 	m = _commander_match("LOF_005")
@@ -765,7 +947,7 @@ func test_dathomir_commanders() -> void:
 
 
 func _commander_match(leader: String) -> Match:
-	var run := ConquestRun.start(lib, 0, 8, 306)
+	var run := _fixed_run(0, 8, 306)
 	run.fleet(0)["leader"] = leader
 	run._begin_battle(0, "Corellia")
 	var m := Match.new()
@@ -799,7 +981,7 @@ func test_kamino_commanders() -> void:
 
 
 func test_official_conquest_save() -> void:
-	var run := ConquestRun.start(lib, 0, 16, 77)
+	var run := _fixed_run(0, 16, 77)
 	var world: Dictionary = run.state["worlds"]["Coruscant"]
 	world["cards"] = ["KYB_007", "KYB_002", "SOR_128"]
 	var task := run.fleet(0)
@@ -827,7 +1009,7 @@ func test_official_conquest_save() -> void:
 
 
 func test_final_capture() -> void:
-	var run := ConquestRun.start(lib, 0, 8, 67)
+	var run := _fixed_run(0, 8, 67)
 	for name in run.state["worlds"]:
 		run.state["worlds"][name]["owner"] = 0 if name != "Corellia" else 1
 	check(run.buy(1, "Corellia", "satellite"), "the defender starts construction on the last world")

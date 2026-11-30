@@ -212,11 +212,13 @@ class BaseView extends Control:
 		inst = b
 		var world: String = b.data.get("command_world", "")
 		var art: String = b.data.get("art", b.id)
-		_tex = ConquestGalaxy.supplied_planet(world) if not world.is_empty() else null
-		if not _tex and not world.is_empty() and ConquestGalaxy.LEGACY_ORBITAL_ART.has(world):
-			_tex = Art.ui_texture("planets/" + ConquestGalaxy.LEGACY_ORBITAL_ART[world])
-		if not _tex and not art.is_empty():
+		_tex = null
+		if not art.is_empty():
 			_tex = Art.request(art, func(tx): _tex = tx; queue_redraw())
+		elif not world.is_empty():
+			_tex = ConquestGalaxy.supplied_planet(world)
+			if not _tex and ConquestGalaxy.LEGACY_ORBITAL_ART.has(world):
+				_tex = Art.ui_texture("planets/" + ConquestGalaxy.LEGACY_ORBITAL_ART[world])
 		_shown_hp = b.remaining_hp()
 
 	func _process(dt: float) -> void:
@@ -307,6 +309,8 @@ class BaseView extends Control:
 		draw_colored_polygon(outline, Color("#142031"))
 		if _tex and _tex != Art.placeholder:
 			var uv := UnitToken.ART_UV if campaign_command else Rect2(0, 0, 1, 1)
+			if inst.data.get("conquest_command", false) and not inst.data.get("art", "").is_empty():
+				uv = Rect2(0.075, 0.18, 0.85, 0.63) if _tex.get_width() > _tex.get_height() else UnitToken.ART_UV
 			UnitToken.draw_art(self, face, outline, _tex, Color("#b8ccde"), uv)
 		if targetable:
 			UnitToken.draw_outline(self, outline, Color(Sabacc.C_EMPIRE, 0.7 + sin(_t * 5.0) * 0.3), 4.0)

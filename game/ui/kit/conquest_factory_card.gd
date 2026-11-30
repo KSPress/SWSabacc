@@ -8,6 +8,36 @@ var show_subtitle := false
 var show_cost := true
 var card_extent := Vector2(158, 75)
 var highlighted := false
+var _sentinel: UnitEffects
+var _production: Tween
+var _unpack := 1.0:
+	set(value):
+		_unpack = value
+		queue_redraw()
+
+
+func set_selected(selected: bool) -> void:
+	set_pressed_no_signal(selected)
+	if highlighted == selected:
+		return
+	highlighted = selected
+	if selected:
+		_sentinel = UnitEffects.new()
+		add_child(_sentinel)
+		_sentinel.set_status(true, false, false)
+		_layout()
+	elif is_instance_valid(_sentinel):
+		_sentinel.queue_free()
+		_sentinel = null
+	queue_redraw()
+
+
+func play_production() -> void:
+	if _production and _production.is_running():
+		_production.kill()
+	_unpack = 0.0
+	_production = create_tween()
+	_production.tween_property(self, "_unpack", 1.0, Sabacc.anim(0.44)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 var copies := 0:
 	set(value):
 		copies = value
@@ -52,6 +82,9 @@ func _ready() -> void:
 
 
 func _layout() -> void:
+	if is_instance_valid(_sentinel):
+		_sentinel.scale = Vector2.ONE * 0.66
+		_sentinel.position = Vector2(floorf(size.x * 0.5) - 52, 16)
 	_name_label.position = Vector2(3, card_extent.y + 11)
 	_name_label.size = Vector2(size.x - 6, 47)
 	if _price_label:
@@ -70,10 +103,16 @@ func _draw() -> void:
 		var layer := UnitToken.silhouette(Rect2(face.position + Vector2(depth * 3.0, depth * 4.0), face.size))
 		draw_colored_polygon(layer, Color("#0c1722"))
 		UnitToken.draw_outline(self, layer, Color(accent, 0.30), 1.4)
+	if not is_equal_approx(_unpack, 1.0):
+		var height := face.size.y * lerpf(0.08, 1.0, _unpack)
+		face = Rect2(face.position.x, face.get_center().y - height * 0.5, face.size.x, height)
 	var outline := UnitToken.silhouette(face)
 	UnitToken.draw_alignment_edge(self, outline, aspects, 0.75)
 	UnitToken.draw_art(self, face, outline, _art, Color("#8994a7") if disabled else Color.WHITE, UnitToken.ART_UV)
 	UnitToken.draw_face_frame(self, outline, Sabacc.C_GOLD if highlighted or (is_hovered() and not disabled) else accent, 0.85)
+	if _unpack < 1.0:
+		draw_colored_polygon(outline, Color(Sabacc.C_GOLD, 0.65 * (1.0 - _unpack)))
+		return
 	if show_cost:
 		_draw_badge(face.position + Vector2(8, 13), str(int(card.get("cost", 0))))
 	if copies > 0:

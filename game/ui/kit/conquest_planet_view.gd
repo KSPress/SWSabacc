@@ -33,6 +33,7 @@ var _holo_tween: Tween
 var _cards_open := false
 var _page := 0
 var _catalog: Array = []
+var _catalog_factory := ""
 var _local_cards := {}
 var _tiles := {}
 var _cards := {}
@@ -103,7 +104,7 @@ func _build() -> void:
 	nav.add_theme_constant_override("separation", 7)
 	stack.add_child(nav)
 	_build_tab = _button(nav, "Construction", "gear", func(): _show_cards(false))
-	_cards_tab = _button(nav, "Cards", "deck", func(): _show_cards(true))
+	_cards_tab = _button(nav, "Cards", "deck", func(): _open_catalog())
 	_build_tab.toggle_mode = true
 	_cards_tab.toggle_mode = true
 	_fleets = _button(nav, "Fleets", "orbit", func(): commanders_requested.emit())
@@ -178,7 +179,7 @@ func refresh() -> void:
 	var funds: int = int(run.state["factions"][_faction]["credits"])
 	var owned := _owner == _faction
 	var visible := run.visible_to(_faction, world)
-	_treasury.get_node("Amount").text = str(funds)
+	UIKit.update_conquest_treasury(_treasury, funds)
 	_summary.text = ""
 	if owned:
 		_summary.text = "%d/2 slots · %d reserves" % [site["facilities"].size() + site["construction"].size(), site["cards"].size()]
@@ -191,7 +192,7 @@ func refresh() -> void:
 		tile.seconds = run.construction_seconds(world, id) if visible else 0
 		tile.visible = owned or (visible and (id in site["facilities"] or tile.seconds > 0))
 		tile.built = id in site["facilities"]
-		tile.disabled = not run.can_buy(_faction, world, id) and not (owned and run._factory(world) == id)
+		tile.disabled = not run.can_buy(_faction, world, id) and not (owned and tile.built and id in ConquestRun.FACTORIES)
 		tile.queue_redraw()
 	_refresh_orbit(visible)
 	_refresh_catalog()
@@ -205,8 +206,8 @@ func set_orders(can_scout: bool, battle_ready: bool) -> void:
 func _build_facility(id: String) -> void:
 	if _tiles[id].hold_fired:
 		return
-	if run._factory(world) == id:
-		_show_cards(true)
+	if id in run._factories(world):
+		_open_catalog(id)
 	elif run.buy(_faction, world, id):
 		Conquest.persist()
 
@@ -243,8 +244,8 @@ func _refresh_catalog() -> void:
 			_empty_cards.text = "Control this planet to construct facilities."
 			_empty_cards.show()
 		return
-	var cards := run.factory_catalog(_faction, world)
-	var local := run.factory_catalog(_faction, world, true)
+	var cards := run.factory_catalog(_faction, world, false, _catalog_factory)
+	var local := run.factory_catalog(_faction, world, true) if _catalog_factory.is_empty() else []
 	_local_cards.clear()
 	for id in local:
 		_local_cards[id] = true
@@ -281,11 +282,20 @@ func _manufacture(id: String) -> void:
 	if _cards[id].hold_fired:
 		return
 	if run.manufacture(_faction, world, id, _local_cards.has(id)):
+		_cards[id].play_production()
 		Conquest.persist()
 
 
 func _turn_page(delta: int) -> void:
 	_page = maxi(0, _page + delta)
+	_refresh_catalog()
+
+
+func _open_catalog(factory := "") -> void:
+	if _catalog_factory != factory:
+		_catalog_factory = factory
+		_page = 0
+	_show_cards(true)
 	_refresh_catalog()
 
 
@@ -295,6 +305,8 @@ func _show_cards(show_cards: bool) -> void:
 		_cards_tab.set_pressed_no_signal(show_cards)
 		return
 	_cards_open = show_cards
+	if not show_cards:
+		_catalog_factory = ""
 	_dock.add_theme_stylebox_override("panel", UIKit.chamfer(
 		Color("#091624AE") if show_cards else Color("#091624EE"), Color("#446777"), 12, 1, 10))
 	if _holo_tween:

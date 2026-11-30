@@ -133,6 +133,7 @@ const ERA_NAMED_UNITS := [
 const ERA_EXCLUDED_PRINTS := [
 	"HMW_225", "TWI_211", "ASH_033", "ASH_060", "ASH_158",
 ]
+const FULL_SIZE := 32
 const HOME_NAMES := {"Yavin": "Yavin 4"}
 const LEGACY_ORBITAL_ART := {"Kessel": "kessel", "Mustafar": "mustafar", "Felucia": "felucia"}
 
@@ -162,10 +163,40 @@ static func territory_icon(world: String, owner: int) -> String:
 
 static func worlds_for_size(count: int) -> Array:
 	var worlds := WORLDS.keys().slice(0, count)
-	if count == 32:
+	if count == FULL_SIZE:
 		worlds[worlds.find("Crait")] = "Sullust"
 		worlds[worlds.find("Taris")] = "Umbara"
 	return worlds
+
+
+static func roll_worlds(count: int, seed_value: int) -> Array:
+	var available := worlds_for_size(FULL_SIZE)
+	if count >= available.size():
+		return available
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var homes := FACTIONS.map(func(faction): return faction["home"])
+	var selected := homes.duplicate()
+	# Every faction can expand without first having to fight another homeworld.
+	for home in homes:
+		var neighbors := []
+		for lane in LANES:
+			if lane[0] == home and lane[1] not in homes:
+				neighbors.append(lane[1])
+			elif lane[1] == home and lane[0] not in homes:
+				neighbors.append(lane[0])
+		var opening: String = neighbors[rng.randi_range(0, neighbors.size() - 1)]
+		if opening not in selected:
+			selected.append(opening)
+	var specialties := available.filter(func(world): return not planet_icon(world, -1).is_empty())
+	var special_count := selected.filter(func(world): return world in specialties).size()
+	while selected.size() < count:
+		var pool := specialties if special_count < 2 else available
+		var candidates := pool.filter(func(world): return world not in selected)
+		var world: String = candidates[rng.randi_range(0, candidates.size() - 1)]
+		selected.append(world)
+		special_count += int(world in specialties)
+	return available.filter(func(world): return world in selected)
 
 
 static func supplied_planet(world: String) -> Texture2D:
@@ -284,20 +315,86 @@ const LANES := [
 ]
 
 
+static func playable_lanes(active_worlds: Array) -> Array:
+	var links := LANES.filter(func(lane): return lane[0] in active_worlds and lane[1] in active_worlds)
+	var connected := {FACTIONS[0]["home"]: true}
+	while connected.size() < active_worlds.size():
+		# Keep all original connections, then link isolated groups via the existing chart.
+		var frontier := connected.keys()
+		while not frontier.is_empty():
+			var world: String = frontier.pop_front()
+			for lane in links:
+				var next := _other_end(lane, world)
+				if not next.is_empty() and not connected.has(next):
+					connected[next] = true
+					frontier.append(next)
+		if connected.size() == active_worlds.size():
+			break
+		var connector := _nearest_connection(connected, active_worlds)
+		if connector.is_empty():
+			break
+		links.append(connector)
+	return links
+
+
+static func _other_end(lane: Array, world: String) -> String:
+	if lane[0] == world:
+		return lane[1]
+	return lane[0] if lane[1] == world else ""
+
+
+static func _nearest_connection(connected: Dictionary, active_worlds: Array) -> Array:
+	# Start from the whole connected network. The first unconnected active world
+	# reached is the closest by flight distance; gray planets are waypoints only.
+	var pending := WORLDS.keys().filter(func(world): return connected.has(world))
+	var costs := {}
+	var previous := {}
+	for world in pending:
+		costs[world] = 0.0
+	while not pending.is_empty():
+		pending.sort_custom(func(a, b):
+			return costs[a] < costs[b] if costs[a] != costs[b] else a < b)
+		var world: String = pending.pop_front()
+		if not connected.has(world) and world in active_worlds:
+			var route := [world]
+			while previous.has(route[0]):
+				route.push_front(previous[route[0]])
+			var waypoint_path := PackedVector2Array()
+			for i in range(1, route.size()):
+				var leg := points_between(route[i - 1], route[i])
+				waypoint_path.append_array(leg.slice(0, leg.size() - 1))
+			waypoint_path.remove_at(0)
+			return [route[0], route[-1]] + Array(waypoint_path)
+		for lane in LANES:
+			var next := _other_end(lane, world)
+			if next.is_empty():
+				continue
+			var distance := float(costs[world]) + _path_distance(lane_points(lane))
+			if distance < float(costs.get(next, INF)):
+				costs[next] = distance
+				previous[next] = world
+				if next not in pending:
+					pending.append(next)
+	return []
+
+
 static func lane_points(lane: Array) -> PackedVector2Array:
 	return PackedVector2Array([WORLDS[lane[0]]] + lane.slice(2) + [WORLDS[lane[1]]])
 
 
-static func lane_distance(from: String, to: String) -> float:
-	var points := points_between(from, to)
+static func lane_distance(from: String, to: String, lanes := LANES) -> float:
+	return _path_distance(points_between(from, to, lanes))
+
+
+static func _path_distance(points: PackedVector2Array) -> float:
 	var distance := 0.0
 	for i in range(1, points.size()):
 		distance += points[i - 1].distance_to(points[i])
 	return distance
 
 
-static func points_between(from: String, to: String) -> PackedVector2Array:
-	for lane in LANES:
+static func points_between(from: String, to: String, lanes := LANES) -> PackedVector2Array:
+	for lane in lanes:
 		if lane[0] == from and lane[1] == to:
 			return lane_points(lane)
 		if lane[0] == to and lane[1] == from:
@@ -307,9 +404,9 @@ static func points_between(from: String, to: String) -> PackedVector2Array:
 	return PackedVector2Array()
 
 
-static func travel_position(from: String, to: String, progress: float) -> Vector2:
-	var points := points_between(from, to)
-	var left := lane_distance(from, to) * clampf(progress, 0.0, 1.0)
+static func travel_position(from: String, to: String, progress: float, lanes := LANES) -> Vector2:
+	var points := points_between(from, to, lanes)
+	var left := _path_distance(points) * clampf(progress, 0.0, 1.0)
 	for i in range(1, points.size()):
 		var leg := points[i - 1].distance_to(points[i])
 		if left <= leg:
