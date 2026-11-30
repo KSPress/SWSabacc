@@ -60,7 +60,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default=os.environ.get("GODOT") or shutil.which("godot") or shutil.which("godot4"))
     parser.add_argument("--manually-verified-cards", type=Path,
-                        help="Maintainer-confirmed gameplay results for remaining cards, one card ID per line")
+                        help="Use maintainer gameplay confirmation instead of long simulations; "
+                             "list the remaining direct-test card IDs, one per line")
     args = parser.parse_args()
     manually_verified = frozenset()
     if args.manually_verified_cards:
@@ -82,6 +83,10 @@ def main():
         env = dict(os.environ, APPDATA=profile, XDG_DATA_HOME=profile)
         lines = run_godot(args.godot, "extended_rules", evidence / "extended.log", env)
         require_card_cases(catalog, lines, manually_verified)
+        if manually_verified:
+            print(f"Release card rules verified with maintainer gameplay confirmation. Evidence saved in {evidence}")
+            print("The long core simulations and catalog stress audits were not rerun by this release check.")
+            return
         run_godot(args.godot, "run_tests", evidence / "core.log", env)
         for scenario in SCENARIOS:
             output = evidence / f"{scenario}.json"

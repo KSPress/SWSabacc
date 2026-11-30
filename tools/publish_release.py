@@ -24,7 +24,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publish", action="store_true", help="Publish after all uploads complete")
     parser.add_argument("--manually-verified-cards", type=Path,
-                        help="Maintainer-confirmed gameplay results for remaining cards, one card ID per line")
+                        help="Use maintainer gameplay confirmation instead of long simulations; "
+                             "list the remaining direct-test card IDs, one per line")
     args = parser.parse_args()
     if args.manually_verified_cards and not args.publish:
         parser.error("--manually-verified-cards requires --publish")
