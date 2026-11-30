@@ -445,14 +445,16 @@ func test_saga_choice_and_leader_state() -> void:
 	check(battle.trigger_sources().has(support) and not battle.rules.aspect_penalties,
 		"Two leaders are active in Saga and retain campaign cost rules")
 	check(int(support.data["epic_cost"]) == int(lib.get_card(support.id)["epic_cost"]) - 1, "Shop threshold remains local to the chosen leader")
+	var commander: CardInst = battle.players[0].base
 	battle.active = 0
 	for _resource in maxi(0, int(support.data["epic_cost"])):
 		var card := battle._new_inst("SOR_237", 0)
 		card.zone = "resource"
 		battle.players[0].resources.append(card)
 	check(battle.do_action({"a": "deploy", "uid": support.uid}) and support.in_play()
-		and not battle.players[0].leader.deployed and support.max_hp() == int(lib.get_card(support.id)["leader_unit"]["hp"]) + 2,
-		"The supporting leader deploys independently with the purchased stats")
+		and battle.players[0].base == commander and battle.players[0].leader == commander and commander.deployed
+		and support.max_hp() == int(lib.get_card(support.id)["leader_unit"]["hp"]) + 2,
+		"The supporting leader deploys with the purchased stats while the commander stays in place")
 
 
 func test_death_star_chewbacca() -> void:
