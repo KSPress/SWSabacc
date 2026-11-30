@@ -281,6 +281,51 @@ func _test_campaign_command_board() -> void:
 		check(screen.menu_popup != null and _button(screen.menu_popup, "Luke Skywalker ·") != null,
 			"Support leader actions remain accessible from the campaign commander")
 		await _shot("campaign-base-command")
+	await _test_chewbacca_touch_action()
+
+
+func _test_chewbacca_touch_action() -> void:
+	var chapter := CardDB.chapter("ep4_ch2_deathstar")
+	var node := CampaignRun.node_by_id(chapter, "tractor_beam")
+	var run := CampaignRun.start(chapter, "SOR_003", 41)
+	var cfg := CampaignRun.match_config(run, chapter, node, {})
+	cfg["first"] = 0
+	cfg["rules"].allow_mulligan = false
+	cfg["rules"].starting_resources = 0
+	cfg["players"][1]["ai"] = false
+	await _go("match", {"mode": "campaign", "cfg": cfg, "chapter_id": chapter["id"], "node_id": node["id"]})
+	var screen := get_tree().current_scene
+	await _wait_for_conquest_turn(screen)
+	var match_game: Match = screen.m
+	var chewbacca: CardInst = match_game.players[0].leader
+	var commander: UnitToken = screen.tokens[chewbacca.uid]
+	var recruit := match_game._new_inst("SOR_095", 0)
+	recruit.zone = "hand"
+	match_game.players[0].hand.append(recruit)
+	while match_game.players[0].ready_resources() < recruit.cost():
+		match_game.move_to_resources(0, match_game._new_inst("SOR_095", 0))
+	var start := commander.center_global()
+	var press := InputEventScreenTouch.new()
+	press.pressed = true
+	press.position = _to_screen(start)
+	Input.parse_input_event(press)
+	await _wait(UnitToken.LONG_PRESS + 0.16)
+	var gesture: Fx.CommandGesture = screen._command_gesture
+	check(gesture.visible, "Touching and holding Chewbacca reveals the directions")
+	var finish := gesture.position_labels[1] if gesture.visible else start
+	var motion := InputEventScreenDrag.new()
+	motion.position = _to_screen(finish)
+	motion.relative = motion.position - press.position
+	Input.parse_input_event(motion)
+	await get_tree().process_frame
+	var release := InputEventScreenTouch.new()
+	release.position = motion.position
+	Input.parse_input_event(release)
+	await _wait(0.35)
+	check(chewbacca.exhausted and not chewbacca.deployed and match_game.history.any(func(entry):
+		var action: Dictionary = entry["a"]
+		return action["a"] == "ability" and action.get("uid") == chewbacca.uid and action.get("idx") == 0),
+		"Sliding toward Leader action activates Chewbacca's printed action before Epic deployment")
 
 
 func _test_conquest() -> void:
@@ -504,10 +549,10 @@ func _test_conquest() -> void:
 	await _wait_for_conquest_turn(match_screen)
 	var commander: CardInst = match_screen.m.players[0].base
 	var token: UnitToken = match_screen.tokens.get(commander.uid)
-	check(token != null and token.inst == match_screen.m.players[0].leader and commander.deployed
+	check(token != null and token.inst == match_screen.m.players[0].leader and commander.in_play() and not commander.deployed
 		and not match_screen.hud[0].leader_view.visible and not match_screen.hud[0].base_view.visible
 		and match_screen._command_slots[0].has_point(token.center_global()),
-		"One deployed Sabacc commander occupies the command slot")
+		"One Sabacc commander occupies the command slot on its leader side")
 	_check_commander_slot(match_screen, token)
 	await _size(1280, 720)
 	_check_commander_slot(match_screen, token)
@@ -516,13 +561,11 @@ func _test_conquest() -> void:
 	await _wait(0.8)
 	await _shot("conquest-battle-background")
 	if token:
-		await _click(token, UnitToken.FACE_CENTER / token.size)
-		if match_screen.menu_popup:
-			await _click(_button(match_screen.menu_popup, "Attack"))
-		check(match_screen._selected == token, "Tapping the commander selects it as attacker")
-		await _click(match_screen.hud[1].base_view)
-		check(commander.exhausted and match_screen.m.players[1].base.damage > 0, "The commander attacks from the base slot")
+		var local_command: Control = match_screen.hud[1].base_view
+		await _drag(token.power_badge_global(), local_command.get_global_rect().get_center())
 		await _wait(0.8)
+		check(commander.exhausted and match_screen.m.players[1].base.damage > 0,
+			"Dragging the portrait power badge attacks the opposing local command")
 	await _wait_for_conquest_turn(match_screen)
 	check(not match_screen.retreat_btn.disabled, "The commander can retreat during their action")
 	await _click(match_screen.retreat_btn)
@@ -680,13 +723,24 @@ func _test_conquest_duel() -> void:
 	var enemy = battle.m.players[1].base
 	var opponent: UnitToken = battle.tokens.get(enemy.uid)
 	var player: UnitToken = battle.tokens.get(battle.m.players[0].base.uid)
-	check(opponent != null and opponent.inst == battle.m.players[1].leader and enemy.deployed
+	check(opponent != null and opponent.inst == battle.m.players[1].leader and enemy.in_play() and not enemy.deployed
 		and enemy.max_hp() == 30 and not battle.hud[1].base_view.visible and not battle.hud[1].leader_view.visible,
-		"The opposing leader uses the same deployed commander token and replaces the base")
+		"The opposing leader occupies the same command slot on its leader side")
 	if not player or not opponent:
 		return
 	_check_commander_pair(battle, player, opponent)
 	await _shot("conquest-commanders-portrait")
+	await _hold_commander(battle, player, 0, "commander-gesture-portrait")
+	var inspection: Node
+	for layer in battle.get_children():
+		if layer is CanvasLayer:
+			for item in layer.get_children():
+				if item is InspectOverlay:
+					inspection = item
+	check(inspection != null, "Holding the commander and following Inspect opens the card")
+	if inspection:
+		inspection.close_overlay()
+		await _wait(0.45)
 	await _size(1280, 720)
 	_check_commander_pair(battle, player, opponent)
 	await _shot("conquest-commanders-landscape")
@@ -695,25 +749,56 @@ func _test_conquest_duel() -> void:
 	check(epic != null and epic.disabled and player.inst.power() == 1 and opponent.inst.power() == 1,
 		"Both commanders start with one power and the Epic Action shows its resource gate")
 	if battle.menu_popup:
-		await _click(_button(battle.menu_popup, "Attack"))
+		check(_button(battle.menu_popup, "Attack") == null, "The commander menu offers actions and leaves attacks to the power badge")
+		await _click(_button(battle.menu_popup, "Cancel"))
 	var before: int = enemy.damage
-	await _click(opponent, UnitToken.FACE_CENTER / opponent.size)
-	check(enemy.damage == before + 1, "The opposing horizontal commander takes one opening combat damage")
+	await _drag(player.center_global(), opponent.center_global())
+	check(enemy.damage == before, "Dragging the commander's artwork does not attack")
+	await _drag(player.power_badge_global(), opponent.center_global())
+	await _wait(0.7)
+	check(enemy.damage == before + 1, "Dragging the red power badge deals one opening combat damage")
 	await _wait_for_conquest_turn(battle)
 	var game: Match = battle.m
 	var boost_cost := game.command_boost_cost(player.inst)
 	while game.players[0].resources.size() < boost_cost:
 		game.move_to_resources(0, game._new_inst("SOR_095", 0))
 	player.inst.damage = 10
-	await _click(player, UnitToken.FACE_CENTER / player.size)
+	var hp := player.inst.remaining_hp()
+	await _hold_commander(battle, player, 1, "commander-gesture-landscape")
 	epic = _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
 	check(epic != null and not epic.disabled, "The printed threshold unlocks the commander's Epic Action")
 	if epic and not epic.disabled:
 		await _shot("conquest-epic-command")
 		await _click(epic)
-		check(player.inst.power() == player.inst.printed_power() and game.players[0].base == player.inst,
-			"Using the Epic Action restores printed power in the same command slot")
+		check(player.inst.deployed and player.inst.power() == player.inst.printed_power() and game.players[0].base == player.inst
+			and player.inst.remaining_hp() == hp + int(player.inst.data["leader_unit"]["hp"]),
+			"The leader action gesture opens Epic deployment, which adds printed power and battle HP")
 	await _test_replacement_recruitment()
+
+
+func _hold_commander(battle: Control, token: UnitToken, choice: int, screenshot: String) -> void:
+	var start := token.center_global()
+	await _mouse(true, start)
+	await _wait(UnitToken.LONG_PRESS + 0.12)
+	var gesture: Fx.CommandGesture = battle._command_gesture
+	check(gesture.visible and gesture.zones.size() == 2, "Holding the commander lights both drop zones")
+	var bounds := get_viewport().get_visible_rect()
+	if gesture.visible:
+		var inspect_edge := Vector2(1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, 1)
+		var action_edge := Vector2(bounds.size.x - 1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, bounds.size.y - 1)
+		check(gesture.zones[0].has_point(inspect_edge) and gesture.zones[1].has_point(action_edge)
+			and gesture.aim(bounds.get_center()) == -1, "Only the requested screen edges accept the hold gesture")
+	var finish := gesture.position_labels[choice] if gesture.visible else start
+	var motion := InputEventMouseMotion.new()
+	motion.position = _to_screen(finish)
+	motion.global_position = motion.position
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(motion)
+	await get_tree().process_frame
+	check(gesture.choice == choice, "Sliding onto an illuminated edge highlights its choice")
+	await _shot(screenshot)
+	await _mouse(false, finish)
+	await _wait(0.65)
 
 
 func _test_replacement_recruitment() -> void:

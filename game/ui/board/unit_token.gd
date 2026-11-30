@@ -7,12 +7,17 @@ signal inspect_requested(tok: UnitToken)
 signal drag_started(tok: UnitToken)
 signal drag_moved(tok: UnitToken, global_pos: Vector2)
 signal drag_released(tok: UnitToken, global_pos: Vector2)
+signal command_hold_started(tok: UnitToken, at: Vector2)
+signal command_hold_moved(tok: UnitToken, at: Vector2)
+signal command_hold_released(tok: UnitToken, at: Vector2)
 
 const SIZE := Vector2(158, 164)
 const FACE := Rect2(8, 22, 142, 94)
 const FACE_CENTER := FACE.position + FACE.size / 2.0
+const POWER_BADGE := Vector2(17, 89)
 const MAX_VISIBLE_ATTACHMENTS := 3
 const ART_UV := Rect2(0.12, 0.13, 0.76, 0.46)        # art window on a portrait card render
+const LEADER_ART_UV := Rect2(0.10, 0.24, 0.37, 0.46)
 const ATTACHMENT_ART_UV := Rect2(0.17, 0.16, 0.69, 0.37)  # Stop above the printed rules and pilot stats.
 const LONG_PRESS := 0.42
 
@@ -25,7 +30,10 @@ var highlight := Hi.NONE:
 		queue_redraw()
 var home_pos := Vector2.ZERO
 var _placement: Tween
+var command_input := false
+var command_attack_ready := false
 var _tex: Texture2D
+var _art_uv := ART_UV
 var _t := 0.0
 var _flash := 0.0
 var _flash_col := Color.WHITE
@@ -37,6 +45,7 @@ var effects: UnitEffects
 var _press := false
 var _press_t := 0.0
 var _press_pos := Vector2.ZERO
+var _power_pressed := false
 var _long := false
 var _dragging := false
 var _dying := false
@@ -81,7 +90,9 @@ func _ready() -> void:
 
 func _load_art() -> void:
 	var art: String = inst.data.get("art", inst.id)
-	var deployed_art := inst.deployed and (not inst.is_commander() or Art.has_art(art, true))
+	# Use the unit illustration for the commander token; inspection shows the actual rules side.
+	var deployed_art := Art.has_art(art, true) if inst.is_commander() and inst.is_leader() else inst.deployed
+	_art_uv = LEADER_ART_UV if inst.is_leader() and not deployed_art else ART_UV
 	var t := Art.request(art, func(tx): _tex = tx; queue_redraw(), deployed_art)
 	if t:
 		_tex = t
@@ -172,11 +183,14 @@ func _process(dt: float) -> void:
 		_flash = maxf(0.0, _flash - dt * 3.0)
 	if highlight != Hi.NONE or _flash > 0.0 or inst.shield_count() > 0:
 		queue_redraw()
-	if _press and not _dragging and not _long:
+	if _press and not _dragging and not _long and not _power_pressed:
 		_press_t += dt
 		if _press_t > LONG_PRESS:
 			_long = true
-			inspect_requested.emit(self)
+			if command_input:
+				command_hold_started.emit(self, _press_pos)
+			else:
+				inspect_requested.emit(self)
 
 
 static func silhouette(rect: Rect2) -> PackedVector2Array:
@@ -222,7 +236,7 @@ func _draw() -> void:
 			draw_outline(self, silhouette(FACE.grow(3.0 + i * 3.0)), Color(highlight_color, highlight_color.a * (0.9 - i * 0.28)), 3.0)
 
 	var tint := Color("a6a9b6") if inst.exhausted else Color.WHITE
-	draw_art(self, FACE, pts, _tex, tint, ART_UV)
+	draw_art(self, FACE, pts, _tex, tint, _art_uv)
 	if _flash > 0.0:
 		draw_colored_polygon(pts, Color(_flash_col, _flash * 0.62))
 	if _light > 0.01:
@@ -234,7 +248,9 @@ func _draw() -> void:
 		draw_outline(self, pts, Color(_light_col.lightened(0.4), 0.8 * minf(_light, 1.0)), 8.0)
 	draw_face_frame(self, pts, frame_col)
 
-	draw_stat(self, Vector2(17, 89), str(inst.power()), false, inst.power() != inst.printed_power())
+	if command_attack_ready:
+		draw_arc(POWER_BADGE, 18.0 + pulse * 2.0, 0.0, TAU, 24, Color(1.0, 0.44, 0.37, 0.7 + pulse * 0.3), 2.0, true)
+	draw_stat(self, POWER_BADGE, str(inst.power()), false, inst.power() != inst.printed_power())
 	draw_stat(self, Vector2(141, 89), str(inst.remaining_hp()), true, inst.max_hp() != inst.printed_hp(), inst.damage > 0)
 	_draw_token_markers(pulse)
 	if inst.exhausted:
@@ -342,6 +358,10 @@ static func draw_stat(canvas: CanvasItem, at: Vector2, value: String, health: bo
 
 # ---------------------------------------------------------------- input
 
+func power_badge_global() -> Vector2:
+	return get_global_transform() * POWER_BADGE
+
+
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
@@ -352,7 +372,8 @@ func _gui_input(ev: InputEvent) -> void:
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
-			if mb.double_click:
+			_power_pressed = command_input and Rect2(POWER_BADGE - Vector2(17, 17), Vector2(34, 34)).has_point(mb.position)
+			if mb.double_click and not _power_pressed:
 				inspect_requested.emit(self)
 				return
 			_press = true
@@ -363,15 +384,22 @@ func _gui_input(ev: InputEvent) -> void:
 			if _dragging:
 				_dragging = false
 				drag_released.emit(self, mb.global_position)
-			elif _press and not _long:
+			elif _press and _long and command_input:
+				command_hold_released.emit(self, mb.global_position)
+			elif _press and not _long and not _power_pressed:
 				pressed.emit(self)
 			_press = false
 		accept_event()
 	elif ev is InputEventMouseMotion and _press:
 		var mm := ev as InputEventMouseMotion
-		if not _dragging and not _long and mm.global_position.distance_to(_press_pos) > 16.0:
-			_dragging = true
-			drag_started.emit(self)
+		if _long and command_input:
+			command_hold_moved.emit(self, mm.global_position)
+		elif not _dragging and not _long and mm.global_position.distance_to(_press_pos) > 16.0:
+			if command_input and not _power_pressed:
+				_press = false
+			else:
+				_dragging = true
+				drag_started.emit(self)
 		if _dragging:
 			drag_moved.emit(self, mm.global_position)
 		accept_event()

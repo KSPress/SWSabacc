@@ -3958,9 +3958,6 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 			var captive := m.card(e["uid"])
 			if captive and captive.flags.get("guard", 0) == e["guard"]:
 				m.rescue_captive(captive)
-		"_command_deployed":
-			var p := int(e["p"])
-			m._notify_leader_deployed(p, m.players[p].leader, true)
 		"_regroup_triggers":
 			for p in [m.initiative, m.opp(m.initiative)]:
 				var base: CardInst = m.players[p].base

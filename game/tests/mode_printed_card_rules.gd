@@ -290,9 +290,6 @@ func _verify_plot_only_event(audit, result: Dictionary) -> Dictionary:
 	var event: CardInst = audit.give_card(m, "SEC_053")
 	if m.legal_actions(0).any(func(action): return action["a"] == "play" and action["uid"] == event.uid):
 		return _outcome(result, false)
-	if m.players[0].leader.is_commander():
-		result["excluded"] = "Conquest starts with the commander deployed, before this staged resource exists"
-		return result
 	m.move_to_resources(0, event)
 	var replace: CardInst = m.players[0].deck[0]
 	var cost := _printed_cost(m, event.data)

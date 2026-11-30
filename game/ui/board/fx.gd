@@ -124,6 +124,97 @@ class TargetArrow extends Node2D:
 		draw_arc(to, 30.0 + 4.0 * sin(_t * 8.0), 0, TAU, 32, Color(color, 0.8), 3.0, true)
 
 
+class CommandGesture extends Node2D:
+	const LABELS := ["Inspect", "Leader action"]
+	const COLORS := [Color("9cdfff"), Color("ffda64")]
+	const MIN_DRAG := 42.0
+	var origin := Vector2.ZERO
+	var position_labels: Array[Vector2] = []
+	var zones: Array[Rect2] = []
+	var choice := -1
+	var can_act := false
+	var vertical_edges := true
+	var elapsed := 0.0
+
+	func configure(at: Vector2, viewport_size: Vector2, portrait: bool, actionable: bool) -> void:
+		origin = at
+		vertical_edges = portrait
+		zones.clear()
+		position_labels.clear()
+		var extent := viewport_size.x if portrait else viewport_size.y
+		var depth := clampf(extent * 0.20, 88.0, 156.0)
+		var band := Vector2(depth, viewport_size.y) if portrait else Vector2(viewport_size.x, depth)
+		zones.append(Rect2(Vector2.ZERO, band))
+		zones.append(Rect2(viewport_size - band, band))
+		for zone in zones:
+			position_labels.append(zone.get_center())
+		choice = -1
+		can_act = actionable
+		elapsed = 0.0
+		show()
+
+	func aim(at: Vector2) -> int:
+		choice = -1
+		if at.distance_to(origin) >= MIN_DRAG:
+			for i in zones.size():
+				if zones[i].has_point(at):
+					choice = i
+					break
+		queue_redraw()
+		return choice
+
+	func _process(dt: float) -> void:
+		if visible:
+			elapsed += dt
+			queue_redraw()
+
+	func _draw() -> void:
+		for i in zones.size():
+			var color: Color = COLORS[i]
+			var active := choice == i
+			var strength := 0.65 if i == 1 and not can_act else 1.0
+			_draw_edge(zones[i], i == 1, color, strength * (0.72 if active else 0.48))
+			var end := Vector2(position_labels[i].x, origin.y) if vertical_edges else Vector2(origin.x, position_labels[i].y)
+			_draw_chevrons(end, color, strength, active)
+			_draw_edge_label(position_labels[i], LABELS[i], color, strength)
+
+	func _draw_edge(rect: Rect2, far_edge: bool, color: Color, intensity: float) -> void:
+		var edge := rect.end if far_edge else rect.position
+		var inner := rect.position if far_edge else rect.end
+		var outer_start := Vector2(edge.x, rect.position.y) if vertical_edges else Vector2(rect.position.x, edge.y)
+		var outer_end := Vector2(edge.x, rect.end.y) if vertical_edges else Vector2(rect.end.x, edge.y)
+		var inner_start := Vector2(inner.x, rect.position.y) if vertical_edges else Vector2(rect.position.x, inner.y)
+		var inner_end := Vector2(inner.x, rect.end.y) if vertical_edges else Vector2(rect.end.x, inner.y)
+		var glow := Color(color, intensity)
+		var clear := Color(color, 0.0)
+		draw_polygon(PackedVector2Array([outer_start, outer_end, inner_end, inner_start]),
+			PackedColorArray([glow, glow, clear, clear]))
+		draw_line(outer_start, outer_end, Color(color, intensity + 0.18), 7.0)
+
+	func _draw_chevrons(end: Vector2, color: Color, strength: float, active: bool) -> void:
+		var direction := origin.direction_to(end)
+		var normal := direction.orthogonal()
+		var start := origin + direction * 26.0
+		if start.distance_to(end) < 16.0:
+			return
+		draw_line(start, end, Color(color, (0.55 if active else 0.24) * strength), 4.0, true)
+		for step in 5:
+			var progress := fposmod(elapsed * 0.85 + step / 5.0, 1.0)
+			var at := start.lerp(end, progress)
+			var tail := at - direction * 13.0
+			draw_polyline(PackedVector2Array([tail + normal * 9.0, at, tail - normal * 9.0]),
+				Color(color, strength * (0.48 + progress * 0.52)), 3.5, true)
+
+	func _draw_edge_label(center: Vector2, label: String, color: Color, strength: float) -> void:
+		draw_set_transform(center, PI * 0.5 if vertical_edges else 0.0)
+		draw_rect(Rect2(-155, -34, 310, 68), Color(0.025, 0.05, 0.09, 0.86))
+		draw_rect(Rect2(-155, -34, 310, 68), Color(color, strength * 0.65), false, 2.0)
+		UIKit.draw_fit(self, Sabacc.font_aurebesh, Vector2(-145, 1), label.to_upper(),
+			HORIZONTAL_ALIGNMENT_CENTER, 290, 30, Color(color, strength))
+		UIKit.draw_fit(self, Sabacc.font_title, Vector2(-145, 23), label,
+			HORIZONTAL_ALIGNMENT_CENTER, 290, 17, Color(Sabacc.C_TEXT, strength))
+		draw_set_transform(Vector2.ZERO)
+
 class FxImpact extends Node2D:
 	var color := Color.WHITE
 	var big := false

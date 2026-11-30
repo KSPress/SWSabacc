@@ -553,13 +553,13 @@ func test_playable_commander() -> void:
 		AiBot.choose(m)
 	var vader: CardInst = m.players[0].leader
 	var luke: CardInst = m.players[1].leader
-	check(vader == m.players[0].base and vader.in_play() and vader.deployed and not vader.exhausted,
-		"The primary commander starts deployed and ready as the only base")
+	check(vader == m.players[0].base and vader.in_play() and not vader.deployed and not vader.exhausted,
+		"The primary commander starts ready on its leader side as the only base")
 	check(m.trigger_sources().count(vader) == 1 and m.all_units().count(vader) == 1
 		and Effects.candidates(m, {"kind": "unit_or_base"}, {"ctl": 0}).count(vader) == 1,
 		"The command card is a single source and choice target")
-	check(vader.abilities_with("action").size() == 1 and vader.abilities_with("on_attack").size() == 1
-		and not {"a": "deploy"} in m.legal_actions(0), "The tactical commander can use front and deployed abilities without another deployment")
+	check(vader.abilities_with("action").size() == 1 and vader.abilities_with("on_attack").is_empty()
+		and not {"a": "deploy"} in m.legal_actions(0), "Only the leader-side action is enabled before Vader deploys")
 	var foe := m._new_inst("SOR_046", 1)
 	m._put_in_play(foe, "ground", false)
 	var shot := {"a": "attack", "uid": vader.uid, "target": foe.uid}
@@ -628,8 +628,8 @@ func test_command_boost() -> void:
 	luke.exhausted = true
 	check(epic in m.legal_actions(0) and m.do_action(epic), "The commander can take the Epic Action with the required resources")
 	check(luke.uid == uid and ps.base == luke and luke.exhausted and luke.upgrades.has(saber)
-		and luke.power() == 4 + saber.printed_power() and luke.damage == 5 and luke.max_hp() == max_hp,
-		"The boost heals seven and restores printed power without readying or replacing Luke")
+		and luke.power() == 4 + saber.printed_power() and luke.damage == 12 and luke.max_hp() == max_hp + 7,
+		"The boost adds seven battle HP and restores printed power without readying or replacing Luke")
 	check(m.command_boost_cost(luke) < 0 and m.all_units().count(luke) == 1, "The boost can only be used once per battle")
 	m = Match.new()
 	m.setup(lib, run.battle_config(run.player_battle(), true))
@@ -958,13 +958,13 @@ func test_dathomir_commanders() -> void:
 		and asajj.damage == 7 - raid and target.damage == raider.printed_power()
 		and raider.kw("raid") == raid and not raider.has_kw("restore"), "Asajj converts Raid to healing for exactly one attack")
 
-	m = _commander_match("HMW_001")
+	m = _commander_match("HMW_001", true)
 	asajj = m.players[0].leader
 	target = m.players[1].base
 	asajj.damage = 7
 	check(m.do_action({"a": "ability", "uid": asajj.uid, "idx": 0})
 		and m.submit_choice([asajj.uid]) and m.submit_choice([target.uid])
-		and asajj.damage == 7 and target.damage == 3
+		and asajj.damage == 7 and target.damage == asajj.printed_power() + 2
 		and asajj.kw("restore") == 2, "Asajj converts her Restore to Raid for the selected attack")
 
 	m = _commander_match("LOF_005")
@@ -985,7 +985,7 @@ func test_dathomir_commanders() -> void:
 		and recruit.in_play() and morgan.exhausted and m.players[0].available() == payment - maxi(0, recruit.cost() - 1),
 		"Morgan plays a unit sharing an attacked ally's keyword at a discount")
 
-	m = _commander_match("LOF_005")
+	m = _commander_match("LOF_005", true)
 	morgan = m.players[0].leader
 	raider = m._new_inst("SOR_128", 0)
 	m._put_in_play(raider, "ground", false)
@@ -1001,13 +1001,18 @@ func test_dathomir_commanders() -> void:
 	check(m.players[0].next_play_discounts.is_empty(), "Playing a unit consumes Morgan's discount")
 
 
-func _commander_match(leader: String) -> Match:
+func _commander_match(leader: String, deployed := false) -> Match:
 	var run := _fixed_run(0, 8, 306)
 	run.fleet(0)["leader"] = leader
 	run._begin_battle(0, "Corellia")
 	var m := Match.new()
 	m.setup(lib, run.battle_config(run.player_battle(), true))
 	_ready_to_act(m)
+	if deployed:
+		while m.players[0].resources.size() < m.command_boost_cost(m.players[0].leader):
+			m.move_to_resources(0, m._new_inst("SOR_095", 0))
+		m._deploy_leader(0)
+		m.pump()
 	return m
 
 

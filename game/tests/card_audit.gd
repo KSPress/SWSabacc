@@ -68,7 +68,7 @@ func _init() -> void:
 			if pilot.has("excluded"):
 				r["pilot_excluded"] = pilot["excluded"]
 		elif scenario != "printed" and c.has("pilot"):
-			r["pilot_excluded"] = "Conquest starts with the leader already deployed as commander"
+			r["pilot_excluded"] = "Conquest commanders stay in the command slot instead of deploying as a pilot"
 		r["type"] = t
 		r["implemented"] = c.get("implemented", "")
 		r["scenario"] = scenario

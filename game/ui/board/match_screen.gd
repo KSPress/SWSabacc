@@ -4,7 +4,8 @@ extends Control
 ##   drag a hand card up onto the board  -> play it
 ##   drag (or tap-then-tap) a unit onto an enemy unit/base -> attack
 ##   tap leader -> leader action / deploy;  tap resources -> smuggle
-##   long-press / right-click anything -> inspect
+##   drag the commander power badge to attack; hold commander for action / inspect
+##   long-press / right-click other cards -> inspect
 ## Layout reflows live between portrait (stacked arenas) and landscape
 ## (side-by-side arenas with HUD columns).
 
@@ -48,6 +49,8 @@ var _withdrawal_result := {}
 
 var _selected: UnitToken
 var _arrow: Fx.TargetArrow
+var _command_gesture: Fx.CommandGesture
+var _held_commander: UnitToken
 var _target_sel: Array = []
 var _choice_open := false
 var _result_recorded := false
@@ -222,6 +225,11 @@ func _build() -> void:
 	_arrow = Fx.TargetArrow.new()
 	_arrow.visible = false
 	fx_layer.add_child(_arrow)
+	_command_gesture = Fx.CommandGesture.new()
+	# Keep the edge labels above hovered or raised hand cards.
+	_command_gesture.z_index = 110
+	_command_gesture.hide()
+	fx_layer.add_child(_command_gesture)
 
 
 # ================================================================ layout
@@ -620,7 +628,7 @@ func _drain() -> void:
 					et.refresh()
 			"deploy":
 				var l := m.card(e["uid"])
-				var headline := "%s powers up" % l.name() if m.rules.name == "conquest" and l.is_commander() else "%s deploys" % l.name()
+				var headline := "%s powers up" % l.name() if l.is_commander() else "%s deploys" % l.name()
 				Fx.banner(fx_layer, headline, Sabacc.C_GOLD, "deploy")
 				Sfx.play("deploy")
 				await _wait(0.5)
@@ -845,6 +853,7 @@ func _ensure_token(c: CardInst, animate: bool) -> UnitToken:
 	if tokens.has(c.uid):
 		return tokens[c.uid]
 	var tok := UnitToken.create(c)
+	tok.command_input = c.is_commander() and c.controller == HUMAN
 	board_layer.add_child(tok)
 	tokens[c.uid] = tok
 	Fx.light_targets.append(tok)
@@ -853,6 +862,10 @@ func _ensure_token(c: CardInst, animate: bool) -> UnitToken:
 	tok.drag_started.connect(_on_token_drag_start)
 	tok.drag_moved.connect(_on_token_drag_moved)
 	tok.drag_released.connect(_on_token_drag_released)
+	if tok.command_input:
+		tok.command_hold_started.connect(_on_command_hold_started)
+		tok.command_hold_moved.connect(_on_command_hold_moved)
+		tok.command_hold_released.connect(_on_command_hold_released)
 	var sc := _token_scale(c.zone, c.controller)
 	tok.scale = Vector2(sc, sc)
 	if animate and not c.is_commander():
@@ -905,13 +918,17 @@ func _sync() -> void:
 	hand.sync(m.players[HUMAN].hand, playable, costs)
 	# highlights
 	var can_attack := {}
+	var commander_attack_ready := false
 	for a in legal:
+		if a["a"] == "attack" and a["uid"] == m.players[HUMAN].base.uid:
+			commander_attack_ready = true
 		if a["a"] == "deploy" and m.players[HUMAN].base.is_commander():
 			can_attack[int(a.get("uid", m.players[HUMAN].base.uid))] = true
 		elif a["a"] in ["attack", "ability"] and a.has("uid"):
 			can_attack[a["uid"]] = true
 	for uid in tokens:
 		var t2: UnitToken = tokens[uid]
+		t2.command_attack_ready = t2.command_input and commander_attack_ready
 		if t2 == _selected:
 			continue
 		t2.highlight = UnitToken.Hi.CAN_ACT if can_attack.has(uid) and m.pending.is_empty() else UnitToken.Hi.NONE
@@ -1144,29 +1161,71 @@ func _on_token_pressed(tok: UnitToken) -> void:
 	if _selected and tok.inst.controller != HUMAN:
 		_try_attack(_selected, tok.inst.uid)
 		return
+	if tok.command_input:
+		_show_commander_actions(tok)
+		return
 	var attacks := _legal_for(tok.inst.uid, "attack")
 	var abilities := _legal_for(tok.inst.uid, "ability")
-	var support: Array = []
-	if tok.inst.is_commander() and tok.inst.controller == HUMAN:
-		support = _support_options()
-		var boost_cost := m.command_boost_cost(tok.inst)
-		if boost_cost >= 0:
-			var strength: Dictionary = tok.inst.data["leader_unit"]
-			var epic := {"a": "deploy"}
-			var reason := ""
-			if epic not in m.legal_actions(HUMAN):
-				var resources: int = m.players[HUMAN].resources.size()
-				reason = "%d/%d resources" % [resources, boost_cost] if resources < boost_cost else "Wait for your action"
-			support.push_front(["Epic Action · %d base power, heal %d" % [strength["power"], strength["hp"]], epic, reason])
-		for upgrade in tok.inst.upgrades:
-			abilities.append_array(_legal_for(upgrade.uid, "ability"))
-	if not abilities.is_empty() or not support.is_empty():
-		_unit_menu(tok, not attacks.is_empty(), abilities, support)
+	if not abilities.is_empty():
+		_unit_menu(tok, not attacks.is_empty(), abilities)
 		return
 	if not attacks.is_empty():
 		_select_attacker(tok)
 		return
 	InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
+
+
+func _show_commander_actions(tok: UnitToken, use_gesture := false) -> void:
+	var legal := m.legal_actions(HUMAN)
+	var options: Array = []
+	for source in [tok.inst] + tok.inst.upgrades:
+		var actions: Array = source.abilities_with("action")
+		for i in actions.size():
+			var act := {"a": "ability", "uid": source.uid, "idx": i}
+			var label: String = actions[i].get("text", "Leader action")
+			var reason := "" if act in legal else "Unavailable this action"
+			options.append([label if source == tok.inst else "%s · %s" % [source.name(), label], act, reason])
+	var cost := m.command_boost_cost(tok.inst)
+	if cost >= 0:
+		var strength: Dictionary = tok.inst.data["leader_unit"]
+		var epic := {"a": "deploy"}
+		var resources: int = m.players[HUMAN].resources.size()
+		var reason := ""
+		if epic not in legal:
+			reason = "%d/%d resources" % [resources, cost] if resources < cost else "Wait for your action"
+		options.append(["Epic Action · %d base power, +%d battle HP" % [strength["power"], strength["hp"]], epic, reason])
+	options.append_array(_support_options())
+	var available := options.filter(func(option): return option.size() < 3 or str(option[2]).is_empty())
+	if use_gesture and available.size() == 1 and available[0][1].get("a") == "ability" and available[0][1].get("uid") == tok.inst.uid:
+		_act(available[0][1])
+		return
+	if options.is_empty():
+		options.append(["Leader action", {}, "No action available"])
+	options.append(["Inspect", {"inspect": tok.inst.uid}])
+	_popup_menu(tok.get_global_rect(), options)
+
+
+func _on_command_hold_started(tok: UnitToken, at: Vector2) -> void:
+	_held_commander = tok
+	_command_gesture.configure(at, get_viewport_rect().size, portrait, not busy and m.can_act(HUMAN))
+
+
+func _on_command_hold_moved(tok: UnitToken, at: Vector2) -> void:
+	if _held_commander == tok:
+		_command_gesture.aim(at)
+
+
+func _on_command_hold_released(tok: UnitToken, at: Vector2) -> void:
+	if _held_commander != tok:
+		return
+	_held_commander = null
+	_command_gesture.hide()
+	match _command_gesture.aim(at):
+		0:
+			InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
+		1:
+			if not busy and m.pending.is_empty():
+				_show_commander_actions(tok, true)
 
 
 func _select_attacker(tok: UnitToken) -> void:
@@ -1205,15 +1264,15 @@ func _on_token_drag_start(tok: UnitToken) -> void:
 	if not m.can_act(HUMAN) or tok.inst.controller != HUMAN or _legal_for(tok.inst.uid, "attack").is_empty():
 		return
 	_select_attacker(tok)
-	_arrow.from = tok.center_global()
-	_arrow.to = tok.center_global()
+	_arrow.from = tok.power_badge_global() if tok.command_input else tok.center_global()
+	_arrow.to = _arrow.from
 	_arrow.color = Sabacc.C_EMPIRE
 	_arrow.visible = true
 
 
 func _on_token_drag_moved(tok: UnitToken, at: Vector2) -> void:
 	if _arrow.visible and _selected == tok:
-		_arrow.from = tok.center_global()
+		_arrow.from = tok.power_badge_global() if tok.command_input else tok.center_global()
 		_arrow.to = at
 		_arrow.color = Sabacc.C_GOLD if _target_at(at) >= 0 else Sabacc.C_EMPIRE
 
@@ -1421,7 +1480,7 @@ func _on_resources_pressed(h: SideHud) -> void:
 	_popup_menu(h.res_view.get_global_rect(), opts)
 
 
-func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array, support := []) -> void:
+func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array) -> void:
 	var opts: Array = []
 	if can_attack:
 		opts.append(["Attack", {"select": tok.inst.uid}])
@@ -1430,7 +1489,6 @@ func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array, support := [
 		var ab: Dictionary = source.abilities_with("action")[int(a["idx"])]
 		var label: String = ab.get("text", "Action")
 		opts.append([label if source == tok.inst else "%s · %s" % [source.name(), label], a])
-	opts.append_array(support)
 	opts.append(["Inspect", {"inspect": tok.inst.uid}])
 	_popup_menu(tok.get_global_rect(), opts)
 

@@ -1,3 +1,8 @@
+SWU Sabacc 8.3.6
+
+- Campaign and Galactic Conquest commanders start with one base power and use their leader-side actions. Using the Epic Action at the printed resource threshold unlocks their unit-side abilities and power and grants printed HP until the battle ends.
+- Drag the red power badge to attack. Hold a commander and drag to an illuminated edge to inspect the card or use a leader action. Portrait uses left and right edges, and landscape uses top and bottom.
+
 SWU Sabacc 8.3.5
 
 - Local command cards use the same red power and blue health badges as deployed commanders in Campaigns and Galactic Conquest.

@@ -133,9 +133,6 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 			ps.base.command_hp = int(pc["command_hp"])
 			ps.base.command_shields = int(pc.get("command_shields", 0))
 			if ps.leader:
-				ps.leader.deployed = true
-				ps.leader.epic_used = true
-				ps.leader.command_power_restricted = rules.name == "conquest"
 				ps.leader.command_power_bonus = int(pc.get("command_power_bonus", 0))
 				var arena := arena_for(ps.leader)
 				_put_in_play(ps.leader, arena if arena in rules.arenas else str(rules.arenas[0]), false, false)
@@ -234,9 +231,6 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		seq.append({"op": "_setup_resources", "p": p, "n": rules.starting_resources})
 		if int(pcs[p].get("extra_resources", 0)) > 0:
 			seq.append({"op": "_deck_to_resources", "p": p, "n": int(pcs[p]["extra_resources"])})
-	for p in [initiative, 1 - initiative]:
-		if players[p].leader == players[p].base and players[p].base.is_commander() and not players[p].base.command_power_restricted:
-			seq.append({"op": "_command_deployed", "p": p})
 	seq.append({"op": "_start_action"})
 	push_frame(seq, {"ctl": initiative})
 	pump()
@@ -253,10 +247,7 @@ func succeed_commander(outgoing: CardInst, id: String) -> void:
 	var player: PlayerState = players[outgoing.controller]
 	var successor := _new_inst(id, player.index)
 	successor.command_hp = outgoing.command_hp
-	successor.damage = mini(outgoing.damage, successor.command_hp - 1)
-	successor.deployed = true
-	successor.epic_used = true
-	successor.command_power_restricted = outgoing.command_power_restricted
+	var damage := mini(outgoing.damage, successor.command_hp - 1)
 	successor.command_power_bonus = outgoing.command_power_bonus
 	player.base = successor
 	player.leader = successor
@@ -264,8 +255,7 @@ func succeed_commander(outgoing: CardInst, id: String) -> void:
 	outgoing.command_hp = 0
 	defeat(outgoing)
 	_put_in_play(successor, arena, false, false)
-	if not successor.command_power_restricted:
-		_notify_leader_deployed(player.index, successor, true)
+	successor.damage = damage
 
 
 func _register_inst(cid: String, data: Dictionary, owner_idx: int) -> CardInst:
@@ -323,7 +313,7 @@ func trigger_sources() -> Array:
 		if not player.base.is_commander():
 			result.append(player.base)
 		for leader in player.leaders():
-			if not leader.deployed:
+			if not leader.deployed and not leader.is_commander():
 				result.append(leader)
 	for instance in by_uid.values():
 		if instance.zone == "upgrade":
@@ -515,7 +505,7 @@ func _play_discount(p: int, c: CardInst, aspects: Array, opts: Dictionary) -> in
 	if not ps.base.is_commander():
 		sources.append(ps.base)
 	for leader in ps.leaders():
-		if not leader.deployed:
+		if not leader.deployed and not leader.is_commander():
 			sources.append(leader)
 	for source in sources:
 		for rule in source.abilities_with("play_discount"):
@@ -2446,7 +2436,7 @@ func begin_attack(a: CardInst, t: CardInst, using_ambush := false, units_only :=
 	if not players[p].base.is_commander():
 		attack_sources.push_front(players[p].base)
 	for leader in players[p].leaders():
-		if not leader.deployed:
+		if not leader.deployed and not leader.is_commander():
 			attack_sources.append(leader)
 	for src in attack_sources:
 		if src != a and a.has_trait("official"):
@@ -2715,7 +2705,7 @@ func _use_action_ability(p: int, c: CardInst, idx: int) -> void:
 
 
 func command_boost_cost(leader: CardInst) -> int:
-	if not leader.is_commander() or not leader.in_play() or not leader.command_power_restricted \
+	if not leader.is_commander() or not leader.in_play() or leader.deployed or leader.epic_used \
 			or int(leader.data.get("leader_unit", {}).get("hp", 0)) <= 0:
 		return -1
 	return int(leader.data.get("epic_cost", -1))
@@ -2728,8 +2718,10 @@ func _deploy_leader(p: int, l: CardInst = null) -> void:
 		var cost := command_boost_cost(l)
 		if cost < 0 or players[p].resources.size() < cost:
 			return
-		l.command_power_restricted = false
-		heal(l, int(l.data["leader_unit"]["hp"]))
+		l.deployed = true
+		l.epic_used = true
+		# The new health lasts for this battle and raises both current and maximum HP.
+		l.mods.append({"h": int(l.data["leader_unit"]["hp"]), "dur": "permanent"})
 		_notify_leader_deployed(p, l, true)
 		return
 	if l.deployed:
@@ -2816,7 +2808,7 @@ func continuous_bonus(target: CardInst, field: String, keyword: String) -> int:
 	var sources := all_units()
 	for player in players:
 		for leader in player.leaders():
-			if not leader.deployed:
+			if not leader.deployed and not leader.is_commander():
 				sources.append(leader)
 		if not player.base.is_commander():
 			sources.append(player.base)

@@ -160,7 +160,7 @@ func arrange(r: Rect2, horizontal: bool) -> void:
 	fortification_tab.position = base_view.position + Vector2(3, 3)
 	fortification_tab.size = Vector2(maxf(40, base_view.size.x - 6), 26)
 	if _ps and (_ps.base.is_commander() or (campaign and not _ps.leader)):
-		# The deployed commander occupies one slot, using the space of both old tiles.
+		# The commander occupies one slot, using the space of both old tiles.
 		base_view.position = Vector2.ZERO
 		base_view.size = Vector2(res_view.position.x - 16.0, r.size.y - 22.0) if horizontal else Vector2(r.size.x, r.size.y * 0.70)
 	if _credit_tokens:

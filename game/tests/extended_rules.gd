@@ -453,7 +453,7 @@ func test_saga_choice_and_leader_state() -> void:
 		card.zone = "resource"
 		battle.players[0].resources.append(card)
 	check(battle.do_action({"a": "deploy", "uid": support.uid}) and support.in_play()
-		and battle.players[0].base == commander and battle.players[0].leader == commander and commander.deployed
+		and battle.players[0].base == commander and battle.players[0].leader == commander and commander.in_play() and not commander.deployed
 		and support.max_hp() == int(lib.get_card(support.id)["leader_unit"]["hp"]) + 2,
 		"The supporting leader deploys with the purchased stats while the commander stays in place")
 
