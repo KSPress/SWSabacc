@@ -16,6 +16,7 @@ var on := true:
 		on = v
 		queue_redraw()
 var toggle := false
+var dim_when_off := true
 var _hover := false
 var _t := 0.0
 
@@ -82,7 +83,7 @@ static func texture(a: String) -> Texture2D:
 
 
 func _draw() -> void:
-	var lit := on or not toggle
+	var lit := on or not toggle or not dim_when_off
 	var tex := texture(aspect)
 	var s := minf(size.x, size.y)
 	var box := Rect2((size - Vector2(s * 0.91, s)) / 2.0, Vector2(s * 0.91, s))

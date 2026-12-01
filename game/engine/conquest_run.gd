@@ -25,7 +25,9 @@ const RAIDER_CORE_PRINTS := {
 	GALAXY.SHADOW_COLLECTIVE: ["LAW_249", "SHD_029", "SEC_088", "HMW_204"],
 	GALAXY.ANCIENT_SITH: ["LOF_234", "SEC_028", "LOF_131", "LAW_209"],
 }
-const COMMAND_HP := 30
+const COMMAND_HP := 20
+const STARTING_FLEET_SIZE := 20
+const BASE_ASPECTS := ["vigilance", "command", "aggression", "cunning", "heroism", "villainy"]
 const RECOVERY_PERIOD := 60.0
 const RECOVERY_HP := 10
 const TRAINING := {
@@ -77,11 +79,11 @@ func _init(library: CardLibrary, data: Dictionary) -> void:
 		_upgrade_save()
 
 
-static func start(library: CardLibrary, player: int, size: int, seed_value: int, leader := "", randomize_map := true) -> ConquestRun:
+static func start(library: CardLibrary, player: int, size: int, seed_value: int, leader := "", randomize_map := true, base_aspect := "", aspect_rules := true) -> ConquestRun:
 	var data := {"player": player, "size": size, "seed": seed_value, "time": 0.0, "next_income": INCOME_PERIOD,
 		"serial": 0, "worlds": {}, "factions": [], "battles": {}, "shipments": [], "probes": [], "intel": [{}, {}, {}], "status": "active",
 		"announced_milestones": [], "report": "Drag a commander to a planet to send its fleet.",
-		"randomized_map": randomize_map and size < GALAXY.FULL_SIZE}
+		"randomized_map": randomize_map and size < GALAXY.FULL_SIZE, "aspect_rules": aspect_rules}
 	var run := ConquestRun.new(library, data)
 	var worlds := GALAXY.roll_worlds(size, seed_value) if data["randomized_map"] else GALAXY.worlds_for_size(size)
 	for name in worlds:
@@ -99,16 +101,129 @@ static func start(library: CardLibrary, player: int, size: int, seed_value: int,
 		var commander: String = GALAXY.FACTIONS[faction]["leader"]
 		if faction == player and leader in GALAXY.leader_variants(library, faction, "", true):
 			commander = leader
+		var aspect := run.resolve_base_aspect(commander, base_aspect if faction == player else "")
+		if aspect_rules:
+			cards = run.starting_cards(faction, commander, aspect, cards)
 		data["factions"].append({"credits": 120, "next_order": (12.0 + faction * 2.0) / BOT_SPEED, "milestones": [], "peak_worlds": 1,
-			"fleet": run._new_fleet(home, cards, commander), "extra_fleets": []})
+			"fleet": run._new_fleet(home, cards, commander, aspect), "extra_fleets": []})
 	run._ensure_raiders()
 	return run
 
 
-func _new_fleet(world: String, cards: Array, leader := "") -> Dictionary:
+func uses_aspects() -> bool:
+	return state.get("aspect_rules", false)
+
+
+func resolve_base_aspect(leader: String, selected := "") -> String:
+	return default_base_aspect(lib.get_card(leader).get("aspects", []), selected)
+
+
+static func default_base_aspect(printed: Array, selected := "") -> String:
+	if selected in BASE_ASPECTS:
+		return selected
+	for aspect in ["command", "aggression", "vigilance", "cunning"]:
+		if aspect not in printed:
+			return aspect
+	return "command"
+
+
+func fleet_aspects(leader: String, base_aspect: String) -> Array:
+	return lib.get_card(leader).get("aspects", []) + ([base_aspect] if base_aspect in BASE_ASPECTS else [])
+
+
+func card_fits_aspects(card: Dictionary, leader: String, base_aspect: String) -> bool:
+	var pool := fleet_aspects(leader, base_aspect)
+	var aspects: Array = card.get("aspects", [])
+	var missing := []
+	for aspect in aspects:
+		if aspect in pool:
+			pool.erase(aspect)
+		else:
+			missing.append(aspect)
+	if missing.is_empty():
+		return true
+	# Allow cards that the printed leader can waive, including once-per-round and deployed abilities.
+	# The match engine still enforces the exact timing, condition and payment for each play.
+	var data := lib.get_card(leader)
+	var record := {"kind": card.get("type", ""), "traits": card.get("traits", []), "aspects": aspects,
+		"when_defeated": card.get("abilities", []).any(func(rule): return rule.get("trigger") == "when_defeated")}
+	var rules: Array = data.get("abilities", []) + data.get("leader_unit", {}).get("abilities", [])
+	for rule in rules:
+		var trigger: String = rule.get("trigger", "")
+		if trigger == "ignore_play_aspects" and Match._matches_play(record, rule["filter"]):
+			return true
+		if trigger == "constant" and rule.get("flag") == "ignore_fortify_aspects" \
+				and card.get("keywords", []).any(func(keyword): return keyword.get("k") == "fortify"):
+			return true
+		for effect in rule.get("effects", []):
+			if effect.get("op") != "play_from_hand" or not Match._matches_play(record, effect.merged({"kind": "card"})):
+				continue
+			if effect.get("ignore_aspects", false) or (missing.size() == 1 and effect.get("ignore_aspect") == missing[0]):
+				return true
+	for rule in card.get("abilities", []):
+		if rule.get("trigger") == "ignore_own_aspect":
+			missing.erase(rule["aspect"])
+	return missing.is_empty()
+
+
+func _production_fleet(world: String, faction: int) -> Dictionary:
+	if not uses_aspects() or faction < 0 or faction >= state["factions"].size():
+		return {}
+	var stationed: Dictionary = {}
+	for task in fleets(faction):
+		if task["world"] == world and task["leader_alive"] and task["route"].is_empty() \
+				and float(task.get("docked_at", 0.0)) >= float(stationed.get("docked_at", -1.0)):
+			stationed = task
+	return fleet(faction) if stationed.is_empty() else stationed
+
+
+func _palette_cards(cards: Array, task: Dictionary) -> Array:
+	if not uses_aspects() or task.get("leader", "").is_empty():
+		return cards
+	return cards.filter(func(id): return card_fits_aspects(lib.get_card(id), task["leader"], task["base_aspect"]))
+
+
+func production_aspects(world: String, faction: int) -> Array:
+	var task := _production_fleet(world, faction)
+	return [] if task.is_empty() else fleet_aspects(task["leader"], task["base_aspect"])
+
+
+func starting_cards(faction: int, leader: String, aspect: String, preferred := []) -> Array:
+	var task := {"leader": leader, "base_aspect": aspect}
+	var aligned := _palette_cards(preferred, task)
+	var deck := _fitted_cards([], aligned, STARTING_FLEET_SIZE)
+	if deck.size() == STARTING_FLEET_SIZE:
+		return deck
+	var primary: Array = []
+	var support: Array = []
+	for id in lib.cards:
+		var card: Dictionary = lib.cards[id]
+		if card.get("type") not in ["unit", "event", "upgrade"] or not _production_card(card) or int(card["cost"]) > 7:
+			continue
+		var aligned_card := card_fits_aspects(card, leader, aspect)
+		if faction >= GALAXY.PLAYER_FACTIONS:
+			if GALAXY.raider_card(card, faction):
+				# The Ancient Sith catalog is too narrow for 20 fully on-aspect cards.
+				# Their initial fleet keeps its era cards and pays the printed cost penalties.
+				if aligned_card:
+					primary.append(id)
+				else:
+					support.append(id)
+		elif aligned_card and (card["type"] != "unit" or GALAXY.era_unit(card)):
+			if GALAXY.FACTIONS[faction]["trait"] in card["traits"]:
+				primary.append(id)
+			else:
+				support.append(id)
+	# A thematic pool can be sparse for unusual aspect choices. Fill the remaining slots with compatible support.
+	deck.append_array(_draw_fleet_cards(primary, STARTING_FLEET_SIZE - deck.size(), deck))
+	deck.append_array(_draw_fleet_cards(support, STARTING_FLEET_SIZE - deck.size(), deck))
+	return deck
+
+
+func _new_fleet(world: String, cards: Array, leader := "", base_aspect := "") -> Dictionary:
 	return {"world": world, "cards": cards, "leader": leader, "leader_alive": not leader.is_empty(),
 		"route": [], "arrival": 0.0, "departed": 0.0, "engagement": "", "retreating": false,
-		"command_damage": 0, "recovery": 0.0, "training": {}}
+		"command_damage": 0, "recovery": 0.0, "training": {}, "base_aspect": resolve_base_aspect(leader, base_aspect), "docked_at": float(state["time"])}
 
 
 func _upgrade_save() -> void:
@@ -154,6 +269,7 @@ func _upgrade_save() -> void:
 						task["route"] = []
 			if not task["leader_alive"]:
 				_retire_leader(i, task["leader"])
+			task["base_aspect"] = resolve_base_aspect(task["leader"], task.get("base_aspect", ""))
 			var old_deck := _official_saved_cards(task["cards"])
 			task["cards"] = _fitted_cards([], old_deck)
 			var training: Dictionary = task["training"]
@@ -241,7 +357,10 @@ func _launch_raid(faction: int) -> bool:
 	side.erase("raid_at")
 	if not lib.has(commander) or cards.size() < MIN_FLEET:
 		return false
-	var task := _new_fleet("", cards, commander)
+	var aspect := resolve_base_aspect(commander, "cunning" if faction == GALAXY.SHADOW_COLLECTIVE else "aggression")
+	if uses_aspects():
+		cards = starting_cards(faction, commander, aspect, cards)
+	var task := _new_fleet("", cards, commander, aspect)
 	task["route"] = [target]
 	task["departed"] = state["time"]
 	task["arrival"] = float(state["time"]) + RAIDER_APPROACH_TIME
@@ -290,7 +409,8 @@ func _recruit(world: String, faction: int, ships: bool, amount: int, fit_deck :=
 			if not ("heroism" in card.get("aspects", []) or "villainy" in card.get("aspects", [])):
 				fallback.append(id)
 		_pools[key] = pool if not pool.is_empty() or _curated_pool(world, faction) else fallback
-	return _draw_fleet_cards(_pools[key], amount, existing) if fit_deck else _draw_production(_pools[key], amount)
+	var pool := _palette_cards(_pools[key], _production_fleet(world, faction))
+	return _draw_fleet_cards(pool, amount, existing) if fit_deck else _draw_production(pool, amount)
 
 
 func _curated_pool(world: String, faction: int) -> bool:
@@ -560,7 +680,7 @@ func can_buy(faction: int, world: String, item: String) -> bool:
 		var occupied: Array = site["facilities"] + site["construction"].keys()
 		return occupied.size() < 2 and not item in occupied
 	if item in GALAXY.native_recruits(world, faction):
-		return site["cards"].size() < RESERVE_LIMIT and not _native_pool(world, faction, item).is_empty()
+		return site["cards"].size() < RESERVE_LIMIT and not _palette_cards(_native_pool(world, faction, item), _production_fleet(world, faction)).is_empty()
 	match item:
 		"produce": return not _factory(world).is_empty() and site["cards"].size() < RESERVE_LIMIT
 		"troops": return "garrison" in site["facilities"] and site["cards"].size() < 12
@@ -577,23 +697,27 @@ func buy(faction: int, world: String, item: String) -> bool:
 		return send_replacement(faction, world, 0, replacement_commanders(faction, world)[0])
 	var site: Dictionary = state["worlds"][world]
 	var funds: Dictionary = state["factions"][faction]
+	if item in ["troops", "repair_orbit"]:
+		var ships := item == "repair_orbit"
+		var key := "orbital_cards" if ships else "cards"
+		var roster: Array = site[key]
+		var amount := mini(8 if ships else 4, (ORBITAL_LIMIT if ships else RESERVE_LIMIT) - roster.size())
+		var recruits := _recruit(world, faction, ships, amount, ships, roster)
+		if recruits.is_empty():
+			return false
+		roster.append_array(recruits)
 	if item == "produce":
 		var cards := _draw_production(_production_choices(faction, world, false), mini(4, RESERVE_LIMIT - site["cards"].size()))
 		if cards.is_empty():
 			return false
 		site["cards"].append_array(cards)
 	if item in GALAXY.native_recruits(world, faction):
-		site["cards"].append_array(_draw_production(_native_pool(world, faction, item), mini(4, RESERVE_LIMIT - site["cards"].size())))
+		site["cards"].append_array(_draw_production(_palette_cards(_native_pool(world, faction, item), _production_fleet(world, faction)), mini(4, RESERVE_LIMIT - site["cards"].size())))
 	funds["credits"] = int(funds["credits"]) - price(item)
 	if item in FACILITIES:
 		site["construction"][item] = float(state["time"]) + CONSTRUCTION_TIME
 		return true
 	match item:
-		"troops":
-			site["cards"].append_array(_recruit(world, faction, false, mini(4, RESERVE_LIMIT - site["cards"].size())))
-		"repair_orbit":
-			site["orbital_cards"].append_array(_recruit(world, faction, true,
-				mini(8, ORBITAL_LIMIT - site["orbital_cards"].size()), true, site["orbital_cards"]))
 		"probe":
 			site["probes"] = int(site["probes"]) + 1
 	return true
@@ -678,7 +802,7 @@ func train(faction: int, world: String, index: int, perk: String, card_id := "",
 
 
 func command_max_hp(task: Dictionary) -> int:
-	return COMMAND_HP + 5 * training_rank(task, "health")
+	return (COMMAND_HP if uses_aspects() else 30) + 5 * training_rank(task, "health")
 
 
 func _factory_cards(world: String, faction: int, factory: String) -> Array:
@@ -710,11 +834,11 @@ func _production_choices(faction: int, world: String, local: bool) -> Array:
 							and rosters.any(func(roster): return GALAXY.local_catalog_match(card, roster)):
 						cards.append(id)
 			_pools[key] = cards
-		return _pools[key]
+		return _palette_cards(_pools[key], _production_fleet(world, faction))
 	var cards := []
 	for factory in _factories(world):
 		cards.append_array(_factory_cards(world, faction, factory))
-	return cards
+	return _palette_cards(cards, _production_fleet(world, faction))
 
 
 func factory_catalog(faction: int, world: String, local := false, preview := "") -> Array:
@@ -723,7 +847,7 @@ func factory_catalog(faction: int, world: String, local := false, preview := "")
 	var owner := int(state["worlds"][world]["owner"])
 	if owner < 0:
 		return []
-	var candidates := _production_choices(faction, world, local) if preview.is_empty() else _factory_cards(world, owner, preview)
+	var candidates := _production_choices(faction, world, local) if preview.is_empty() else _palette_cards(_factory_cards(world, owner, preview), _production_fleet(world, owner))
 	var seen := {}
 	var cards := []
 	for id in candidates:
@@ -888,7 +1012,7 @@ func can_send_replacement(faction: int, origin: String, index: int) -> bool:
 	return replacement_blocker(faction, origin, index).is_empty()
 
 
-func send_replacement(faction: int, origin: String, index: int, leader: String) -> bool:
+func send_replacement(faction: int, origin: String, index: int, leader: String, base_aspect := "") -> bool:
 	if not can_send_replacement(faction, origin, index) or not leader in replacement_commanders(faction, origin):
 		return false
 	var task := fleet(faction, index)
@@ -898,20 +1022,25 @@ func send_replacement(faction: int, origin: String, index: int, leader: String) 
 		task["world"] = origin
 		if task["cards"].is_empty():
 			var site: Dictionary = state["worlds"][origin]
-			task["cards"] = commissioning_cards(origin)
-			site["cards"] = _without_cards(site["cards"], task["cards"])
+			var aspect := resolve_base_aspect(leader, base_aspect)
+			var reserves := commissioning_cards(origin, leader, aspect)
+			task["cards"] = starting_cards(faction, leader, aspect, reserves) if uses_aspects() else reserves
+			site["cards"] = _without_cards(site["cards"], reserves)
 	var delivery := {"faction": faction, "fleet": index, "world": origin, "leader": leader,
+		"base_aspect": resolve_base_aspect(leader, base_aspect),
 		"route": path(faction, origin, task["world"], true)}
 	if delivery["route"].is_empty():
-		_assign_commander(task, leader)
+		_assign_commander(task, leader, delivery["base_aspect"])
 	else:
 		_depart(delivery)
 		state["shipments"].append(delivery)
 	return true
 
 
-func _assign_commander(task: Dictionary, leader: String) -> void:
+func _assign_commander(task: Dictionary, leader: String, aspect := "") -> void:
 	task["leader"] = leader
+	task["base_aspect"] = resolve_base_aspect(leader, aspect)
+	task["docked_at"] = state["time"]
 	task["leader_alive"] = true
 	task["command_damage"] = 0
 	task["recovery"] = 0.0
@@ -920,24 +1049,31 @@ func _assign_commander(task: Dictionary, leader: String) -> void:
 func can_build_commander(faction: int, world: String) -> bool:
 	return (available_milestone(faction) > 0 and _can_manage(faction, world)
 		and int(state["factions"][faction]["credits"]) >= price("commission")
-		and commissioning_cards(world).size() >= MIN_FLEET)
+		and (uses_aspects() or commissioning_cards(world).size() >= MIN_FLEET))
 
 
-func build_commander(faction: int, world: String, leader: String) -> bool:
+func build_commander(faction: int, world: String, leader: String, base_aspect := "") -> bool:
 	if not can_build_commander(faction, world) or not leader in eligible_commanders(faction, world):
 		return false
 	var funds: Dictionary = state["factions"][faction]
 	var site: Dictionary = state["worlds"][world]
-	var cards := commissioning_cards(world)
+	var aspect := resolve_base_aspect(leader, base_aspect)
+	var reserves := commissioning_cards(world, leader, aspect)
+	var cards := starting_cards(faction, leader, aspect, reserves) if uses_aspects() else reserves
+	if uses_aspects() and cards.size() < STARTING_FLEET_SIZE:
+		return false
 	funds["credits"] = int(funds["credits"]) - price("commission")
 	funds["milestones"].append(available_milestone(faction))
-	funds["extra_fleets"].append(_new_fleet(world, cards, leader))
-	site["cards"] = _without_cards(site["cards"], cards)
+	funds["extra_fleets"].append(_new_fleet(world, cards, leader, aspect))
+	site["cards"] = _without_cards(site["cards"], reserves)
 	return true
 
 
-func commissioning_cards(world: String) -> Array:
-	return _fitted_cards([], state["worlds"][world]["cards"], MIN_FLEET)
+func commissioning_cards(world: String, leader := "", aspect := "") -> Array:
+	var cards: Array = state["worlds"][world]["cards"]
+	if uses_aspects() and not leader.is_empty():
+		cards = _palette_cards(cards, {"leader": leader, "base_aspect": aspect})
+	return _fitted_cards([], cards, STARTING_FLEET_SIZE if uses_aspects() else MIN_FLEET)
 
 
 func visible_to(faction: int, world: String) -> bool:
@@ -993,7 +1129,7 @@ func transfer_candidates(faction: int, index: int, candidates: Array) -> Array:
 	for shipment in state["shipments"]:
 		if int(shipment["faction"]) == faction and int(shipment["fleet"]) == index:
 			assigned.append_array(shipment.get("cards", []))
-	return _fitted_cards(assigned, candidates)
+	return _fitted_cards(assigned, _palette_cards(candidates, fleet(faction, index)))
 
 
 func transfer(faction: int, origin: String, ids: Array, index := 0) -> bool:
@@ -1019,7 +1155,7 @@ func _deliver(shipment: Dictionary) -> void:
 	var world: String = shipment["world"]
 	var cards: Array = shipment["cards"]
 	if idle(task) and task["world"] == world:
-		var accepted := _fitted_cards(task["cards"], cards)
+		var accepted := _fitted_cards(task["cards"], _palette_cards(cards, task))
 		task["cards"].append_array(accepted)
 		cards = _without_cards(cards, accepted)
 	state["worlds"][world]["cards"].append_array(cards)
@@ -1053,7 +1189,7 @@ func _move_replacement(delivery: Dictionary) -> bool:
 	if not idle(task):
 		return false
 	if origin == task["world"] and not _contested(origin):
-		_assign_commander(task, delivery["leader"])
+		_assign_commander(task, delivery["leader"], delivery.get("base_aspect", ""))
 		state["shipments"].erase(delivery)
 		return true
 	delivery["route"] = path(faction, origin, task["world"], true)
@@ -1115,6 +1251,7 @@ func tick(delta: float) -> bool:
 			task["route"].pop_front()
 			if task["retreating"]:
 				task["world"] = next
+				task["docked_at"] = state["time"]
 				if task["route"].is_empty():
 					_retreat(faction, task, next)
 				else:
@@ -1125,6 +1262,7 @@ func tick(delta: float) -> bool:
 			else:
 				task["last_world"] = task["world"]
 				task["world"] = next
+				task["docked_at"] = state["time"]
 				if not relief.is_empty():
 					var siege: Dictionary = state["battles"][relief]
 					siege.merge({"fleet_defense": true, "orbital": false, "defense_index": index, "response": "pending"}, true)
@@ -1402,12 +1540,25 @@ func battle_config(key: String, human: bool) -> Dictionary:
 		defender_spec["command_world"] = battle["world"]
 		defender_spec["command_art"] = _local_command_art(battle["world"], defender, defense_cards + planet["cards"])
 		defender_spec["command_name"] = GALAXY.display_name(battle["world"])
+		if uses_aspects() and defender_spec["command_aspect"].is_empty():
+			defender_spec["command_aspect"] = _militia_base_aspect(defense_cards)
 	defender_spec["command_shields"] += int("fortification" in planet["facilities"])
 	var human_is_defender := human and defender == int(state["player"])
 	var players := [defender_spec, attacker_spec] if human_is_defender else [attacker_spec, defender_spec]
 	players[0]["ai"] = not human
-	return {"rules": battle_rules(orbit), "players": players, "seed": int(battle["seed"]),
+	return {"rules": battle_rules(orbit, uses_aspects()), "players": players, "seed": int(battle["seed"]),
 		"first": 1 if human_is_defender else 0, "track_roster_losses": true, "objective": {"type": "conquest"}}
+
+
+func _militia_base_aspect(cards: Array) -> String:
+	var counts := {}
+	var best := ""
+	for id in cards:
+		for aspect in lib.get_card(id).get("aspects", []):
+			counts[aspect] = int(counts.get(aspect, 0)) + 1
+			if int(counts[aspect]) > int(counts.get(best, 0)):
+				best = aspect
+	return best
 
 
 func _local_command_art(world: String, faction: int, cards: Array) -> String:
@@ -1440,10 +1591,10 @@ func _strongest_ground_card(cards: Array) -> String:
 	return strongest
 
 
-static func battle_rules(orbit: bool) -> RuleSet:
+static func battle_rules(orbit: bool, aspect_rules := true) -> RuleSet:
 	var rules := RuleSet.new()
 	rules.name = "conquest"
-	rules.aspect_penalties = false
+	rules.aspect_penalties = aspect_rules
 	rules.hero_villain_gate = false
 	rules.starting_hand = 4
 	rules.allow_mulligan = false
@@ -1464,6 +1615,7 @@ func _battle_side(faction: int, cards: Array, task: Dictionary, local_hp: int, o
 		queue.erase(opening)
 		preplaced.append({"id": opening, "roster": true, "ready": true})
 	return {"name": side.get("name", "Local militia"), "leader": leader, "deck": queue, "ai": true,
+		"command_aspect": task.get("base_aspect", "") if uses_aspects() else "",
 		"command_name": lib.get_card(leader).get("name", "Local command" if task.is_empty() else "Acting command"),
 		"command_hp": local_hp if leader.is_empty() else command_max_hp(task),
 		"base_damage": 0 if leader.is_empty() else int(task["command_damage"]),
@@ -1547,6 +1699,7 @@ func finish_battle(key: String, match_game: Match, human: bool, withdrawal := []
 		planet["probes"] = 0
 		attacker_fleet["last_world"] = attacker_fleet["world"]
 		attacker_fleet["world"] = world
+		attacker_fleet["docked_at"] = state["time"]
 	elif not withdrawal.is_empty():
 		_retreat(attacker, attacker_fleet, world, withdrawal)
 	elif not attacker_fleet["leader_alive"] or int(state["worlds"].get(attacker_fleet["world"], {}).get("owner", -1)) != attacker:

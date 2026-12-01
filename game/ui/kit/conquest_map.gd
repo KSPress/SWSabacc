@@ -448,7 +448,9 @@ func _draw_commander(faction: int, task: Dictionary, center: Vector2, opacity: f
 	var aspects: Array = CardDB.card(id).get("aspects", [])
 	UnitToken.draw_alignment_edge(self, shape, aspects, FLEET_FACE_SCALE)
 	UnitToken.draw_art(self, face, shape, _deployed_leader_art(id), Color(Color.WHITE, opacity), UnitToken.ART_UV)
-	UnitToken.draw_face_frame(self, shape, color, FLEET_FACE_SCALE)
+	var aspect: String = task.get("base_aspect", "") if run.uses_aspects() else ""
+	var outline := color if aspect.is_empty() else Color(Sabacc.aspect_color(aspect), opacity)
+	UnitToken.draw_face_frame(self, shape, outline, FLEET_FACE_SCALE)
 	var badge_side := -1.0 if badge_left else 1.0
 	var badge := center + Vector2(dimensions.x * 0.44 * badge_side, dimensions.y * 0.30)
 	draw_circle(badge, 9.5, Color("#0a1928"))

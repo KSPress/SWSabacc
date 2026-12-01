@@ -27,6 +27,7 @@ func default_data() -> Dictionary:
 		"spotlight_runs": {},        # Spotlight Campaign: deck id -> active run
 		"spotlight_records": {},     # Spotlight Campaign: deck id -> record (runs, bests, history)
 		"conquest": {},
+		"arena": {"wins": 0, "losses": 0, "draws": 0},
 		"campaign": {
 			"cleared": [],           # chapter ids
 			"run": {},               # active chapter run (see CampaignRun)

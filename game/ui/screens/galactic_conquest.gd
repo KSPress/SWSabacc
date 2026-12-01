@@ -8,6 +8,8 @@ const PLANET_VIEW := preload("res://ui/kit/conquest_planet_view.gd")
 var _faction := 0
 var _map_size := 8
 var _starter := ""
+var _starter_aspect := ""
+var _base_icons: HBoxContainer
 var _fleet_index := 0
 var _selected := ""
 var _root := VBoxContainer.new()
@@ -220,6 +222,11 @@ func _show_setup() -> void:
 	_leader_choices = VBoxContainer.new()
 	_leader_choices.add_theme_constant_override("separation", 5)
 	_setup.add_child(_leader_choices)
+	_setup.add_child(UIKit.title("Fleet base aspect", 22, Sabacc.C_TEXT))
+	_base_icons = _aspect_picker(func(aspect):
+		_starter_aspect = aspect
+		_update_setup())
+	_setup.add_child(_base_icons)
 	_setup.add_child(UIKit.title("Galaxy size", 24, Sabacc.C_TEXT))
 	var sizes := HBoxContainer.new()
 	_setup.add_child(sizes)
@@ -234,10 +241,10 @@ func _show_setup() -> void:
 		_map_buttons.append(button)
 	var launch := SabaccButton.make("Start conquest", SabaccButton.Style.GOLD, "play", true)
 	launch.pressed.connect(func():
-		Conquest.start(_faction, _map_size, _starter)
-		_fleet_index = 0
-		_selected = ""
-		_show_galaxy())
+		if _starter_aspect.is_empty():
+			_show_commander_aspect(_starter, "Start conquest", _start_aspect_conquest)
+		else:
+			_start_aspect_conquest(_starter_aspect))
 	_setup.add_child(launch)
 	if Conquest.run:
 		var resume := SabaccButton.make("Return to saved galaxy", SabaccButton.Style.GHOST)
@@ -245,6 +252,13 @@ func _show_setup() -> void:
 		_setup.add_child(resume)
 	_update_setup()
 	_on_resize()
+
+
+func _start_aspect_conquest(aspect: String) -> void:
+	Conquest.start(_faction, _map_size, _starter, aspect)
+	_fleet_index = 0
+	_selected = ""
+	_show_galaxy()
 
 
 func _set_faction_theme(faction: int) -> void:
@@ -274,8 +288,31 @@ func _update_setup() -> void:
 	_leader_name.text = "Homeworld · %s" % GALAXY.display_name(side["home"])
 	if _shown_variants != variants:
 		_show_starter_variants(variants)
+	var aspect := ConquestRun.default_base_aspect(CardDB.card(_starter).get("aspects", []), _starter_aspect)
+	_select_aspect_icon(_base_icons, aspect)
 	for id in _starter_tiles:
-		_starter_tiles[id].set_selected(id == _starter)
+		var tile = _starter_tiles[id]
+		tile.base_aspect = aspect if id == _starter else ""
+		tile.set_selected(id == _starter)
+		tile.queue_redraw()
+
+
+func _aspect_picker(selected: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	for aspect in AspectIcon.ORDER:
+		var icon := AspectIcon.make(aspect, 54.0, true)
+		icon.dim_when_off = false
+		if selected.is_valid():
+			icon.pressed.connect(selected)
+		row.add_child(icon)
+	return row
+
+
+func _select_aspect_icon(row: HBoxContainer, selected: String) -> void:
+	for icon in row.get_children():
+		icon.on = icon.aspect == selected
 
 
 func _display_card(id: String, leader := false, copies := 0) -> Button:
@@ -1023,12 +1060,17 @@ func _show_commanders(world: String, replacement_index := -1) -> void:
 				return
 			var ready := run.can_send_replacement(faction, world, replacement_index) if replacing else run.can_build_commander(faction, world)
 			var commission := func():
-				var built := run.send_replacement(faction, world, replacement_index, id) if replacing else run.build_commander(faction, world, id)
-				if built:
-					_fleet_index = replacement_index if replacing else run.fleets(faction).size() - 1
-					_map.fleet_index = _fleet_index
-					Conquest.persist()
-					modal.close()
+				var purchase := func(aspect: String):
+					var built := run.send_replacement(faction, world, replacement_index, id, aspect) if replacing else run.build_commander(faction, world, id, aspect)
+					if built:
+						_fleet_index = replacement_index if replacing else run.fleets(faction).size() - 1
+						_map.fleet_index = _fleet_index
+						Conquest.persist()
+						modal.close()
+				if run.uses_aspects():
+					_show_commander_aspect(id, "Recruit replacement" if replacing else "Commission fleet", purchase)
+				else:
+					purchase.call("")
 			InspectOverlay.open(modal, id, preview.get_global_rect(), null,
 				"Recruit replacement" if replacing else "Commission fleet", commission if ready else Callable()))
 		grid.add_child(preview)
@@ -1038,6 +1080,8 @@ func _show_commanders(world: String, replacement_index := -1) -> void:
 			info.text = "Fleet %d · Tap a commander to inspect" % (replacement_index + 1)
 			if not blocker.is_empty():
 				info.text += "\n" + blocker
+		elif run.available_milestone(faction) > 0 and run.uses_aspects():
+			info.text = "20 cards · 20 HP · Tap a commander to inspect"
 		elif run.available_milestone(faction) > 0:
 			info.text = "%d/%d eligible reserve cards · Tap a commander to inspect" % [
 				run.commissioning_cards(world).size(), ConquestRun.MIN_FLEET]
@@ -1052,6 +1096,29 @@ func _show_commanders(world: String, replacement_index := -1) -> void:
 		modal.add_action(SabaccButton.make("Commission additional fleet", SabaccButton.Style.GHOST)).pressed.connect(func():
 			modal.close()
 			_show_commanders(world))
+	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
+
+
+func _show_commander_aspect(id: String, action: String, purchase: Callable) -> void:
+	var modal := _conquest_modal(505)
+	modal.add_to_group("conquest_pause")
+	modal.text("Choose a base aspect", 25)
+	var tile = _display_card(id, true)
+	var center := CenterContainer.new()
+	modal.box.add_child(center)
+	center.add_child(tile)
+	var row := _aspect_picker(Callable())
+	for icon in row.get_children():
+		icon.pressed.connect(func(aspect):
+			tile.base_aspect = aspect
+			tile.queue_redraw()
+			_select_aspect_icon(row, aspect))
+	tile.base_aspect = ConquestRun.default_base_aspect(CardDB.card(id).get("aspects", []))
+	_select_aspect_icon(row, tile.base_aspect)
+	modal.box.add_child(row)
+	modal.add_action(SabaccButton.make(action, SabaccButton.Style.PRIMARY)).pressed.connect(func():
+		modal.close()
+		purchase.call(tile.base_aspect))
 	modal.add_action(SabaccButton.make("Back", SabaccButton.Style.GHOST)).pressed.connect(modal.close)
 
 

@@ -128,6 +128,7 @@ func _init() -> void:
 	test_local_catalogs()
 	test_themed_worlds()
 	test_raider_arrivals()
+	test_fleet_aspects()
 	test_dathomir_commanders()
 	test_kamino_commanders()
 	test_official_conquest_save()
@@ -197,7 +198,7 @@ func test_hunt_deck_position() -> void:
 
 
 func _fixed_run(player: int, size: int, seed_value: int, leader := "") -> ConquestRun:
-	return ConquestRun.start(lib, player, size, seed_value, leader, false)
+	return ConquestRun.start(lib, player, size, seed_value, leader, false, "", false)
 
 
 func test_randomized_maps() -> void:
@@ -1186,3 +1187,66 @@ func test_raider_arrivals() -> void:
 			restored._bot_order(faction, 0)
 			check(not production.is_empty() and production.all(func(id): return galaxy.raider_card(lib.get_card(id), faction))
 				and not task["route"].is_empty(), "A pirate foothold produces its own roster and expands through the lanes")
+
+func test_fleet_aspects() -> void:
+	var example := ConquestRun.start(lib, 1, 32, 22, "JTL_012", false, "command")
+	var options := 0
+	var minimum := 999
+	for faction in ConquestGalaxy.PLAYER_FACTIONS:
+		for leader in ConquestGalaxy.leader_variants(lib, faction, "", true):
+			for aspect in ConquestRun.BASE_ASPECTS:
+				var cards := example.starting_cards(faction, leader, aspect)
+				options += 1
+				minimum = mini(minimum, cards.size())
+				check(cards.size() == 20 and example._fitted_cards([], cards) == cards and cards.all(func(id):
+					return example.card_fits_aspects(lib.get_card(id), leader, aspect)),
+					"%s with %s can build an eligible 20-card starter" % [leader, aspect])
+	for faction in [ConquestGalaxy.SHADOW_COLLECTIVE, ConquestGalaxy.ANCIENT_SITH]:
+		var commander: String = ConquestGalaxy.FACTIONS[faction]["leader"]
+		var raider := example.starting_cards(faction, commander, "aggression")
+		check(raider.size() == 20 and raider.all(func(id): return ConquestGalaxy.raider_card(lib.get_card(id), faction)),
+			"Raiders can field a full 20-card fleet without leaving their faction roster")
+	var rebels := []
+	for id in lib.cards:
+		var data := lib.get_card(id)
+		if data["type"] in ["unit", "event", "upgrade"] and "rebel" in data["traits"] and example._production_card(data) \
+				and example.card_fits_aspects(data, "JTL_012", "command"):
+			rebels.append_array([id, id, id])
+	var capacity := example._fitted_cards([], rebels, 1000).size()
+	print("CONQUEST ASPECT AUDIT: %d starter choices, smallest %d cards; red/green/white Rebel capacity %d" % [options, minimum, capacity])
+	check(capacity >= 30, "Red, green and white can support a 30-card Rebel roster")
+	check(example.fleet(1)["base_aspect"] == "command" and example.fleet(1)["cards"].size() == 20,
+		"The player's chosen opening aspect configures a 20-card fleet")
+	check(example.card_fits_aspects(lib.get_card("SOR_151"), "SOR_008", "vigilance"), "Hera can still recruit an off-aspect Spectre")
+	check(example.card_fits_aspects(lib.get_card("SOR_145"), "LAW_003", "aggression"), "Kallus can recruit cards for his printed action")
+	var home := "Yavin"
+	example.state["worlds"][home]["facilities"] = ["troopers", "armory"]
+	var production := example.factory_catalog(1, home)
+	check(not production.is_empty() and production.all(func(id):
+		return example.card_fits_aspects(lib.get_card(id), "JTL_012", "command")),
+		"Factory production honors the active fleet palette")
+	example.state["worlds"]["Mandalore"]["owner"] = 1
+	example.state["worlds"]["Corellia"]["owner"] = 1
+	check(example.build_commander(1, "Mandalore", "SHD_018", "vigilance")
+		and example.fleet(1, 1)["cards"].size() == 20 and example.fleet(1, 1)["base_aspect"] == "vigilance",
+		"Commissioning applies its own selected color and starts a 20-card fleet")
+	var copy := ConquestRun.new(lib, JSON.parse_string(JSON.stringify(example.state)))
+	check(copy.production_aspects("Mandalore", 1) == ["cunning", "heroism", "vigilance"],
+		"Save and production both use the visiting commander's palette")
+	example._begin_battle(1, "Hoth")
+	var key := example.player_battle()
+	var m := Match.new()
+	m.setup(lib, example.battle_config(key, true))
+	check(m.rules.aspect_penalties and m.players[0].base.max_hp() == 20 and m.players[0].base.command_aspect == "command"
+		and m.players[0].aspect_pool() == ["aggression", "heroism", "command"],
+		"The commander carries the selected aspect into combat with 20 HP")
+	var missing := m._new_inst("SOR_033", 0)
+	check(m.play_cost(0, missing) > missing.cost(), "Missing aspects apply normal Premier surcharges in Conquest")
+
+	var hera_config := example.battle_config(key, true)
+	hera_config["players"][0]["leader"] = "SOR_008"
+	hera_config["players"][0]["command_aspect"] = "vigilance"
+	var hera := Match.new()
+	hera.setup(lib, hera_config)
+	var spectre := hera._new_inst("SOR_151", 0)
+	check(hera.play_cost(0, spectre) == spectre.cost(), "Hera's printed waiver still works in the live match rules")

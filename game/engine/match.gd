@@ -110,6 +110,8 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 		ps.display_name = pc.get("name", "Player %d" % (i + 1))
 		ps.is_ai = pc.get("ai", i == 1)
 		ps.ai_profile = pc.get("profile", "tempo")
+		ps.ai_level = int(pc.get("ai_level", -1))
+		ps.command_aspect = pc.get("command_aspect", "")
 		ps.hero_skin = pc.get("hero_skin", "")
 		players.append(ps)
 		if pc.get("leader", "") != "":
@@ -130,6 +132,7 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 				ps.base = _register_inst(command_id, {"name": pc.get("command_name", "Local command"), "type": "base",
 					"hp": int(pc["command_hp"]), "conquest_command": true, "command_world": pc.get("command_world", ""),
 					"art": pc.get("command_art", "")}, i)
+			ps.base.command_aspect = ps.command_aspect
 			ps.base.command_hp = int(pc["command_hp"])
 			ps.base.command_shields = int(pc.get("command_shields", 0))
 			if ps.leader:

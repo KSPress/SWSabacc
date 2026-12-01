@@ -43,10 +43,14 @@ static func act(m: Match) -> Dictionary:
 	# (taking the initiative early hands the opponent free attacks).
 	var best: Dictionary = {}
 	var best_s := -INF
+	var level: int = m.players[p].ai_level
+	var imprecision := 0.0 if level < 0 else maxf(0.0, 4.0 - level) * 1.3
 	for a in acts:
 		if a["a"] in ["claim", "pass"]:
 			continue
 		var s := score_action(m, p, a)
+		if imprecision > 0.0 and absf(s) < 90.0:
+			s += m.rng.randf_range(-imprecision, imprecision)
 		if s > best_s:
 			best_s = s
 			best = a
@@ -110,6 +114,8 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 				var s: float = dmg * 0.9 * w["face"]
 				if dmg >= foe.base_remaining():
 					s += 100.0
+				elif me.ai_level >= 2 and dmg * 2 >= foe.base_remaining():
+					s += 1.8
 				return s + 0.2
 			var ap := at.power(true)
 			var dp := t.power()
@@ -118,6 +124,10 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 			var s2 := 0.0
 			s2 += (unit_value(t) * 1.3 if kills else ap * 0.35) * w["trade"]
 			s2 -= (unit_value(at) if dies else dp * 0.2) * w["keep_units"]
+			if me.ai_level >= 2 and kills and not t.exhausted:
+				s2 += t.power(true) * 0.65
+				if t.power(true) >= me.base_remaining():
+					s2 += 22.0
 			if t.flags.get("protected", false):
 				s2 += 8.0
 			if m.rules.name == "campaign" and ap > 0 and not t.flags.get("protected", false):

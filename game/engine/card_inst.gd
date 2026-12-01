@@ -21,6 +21,7 @@ var controller := 0
 var zone := "deck"          # deck hand discard resource ground space base leader upgrade removed
 var exhausted := false
 var damage := 0
+var command_aspect := ""
 var command_hp := 0         # Command health before in-battle modifiers.
 var command_power_bonus := 0
 var command_shields := 0

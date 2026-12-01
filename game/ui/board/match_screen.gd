@@ -1669,10 +1669,10 @@ func _game_over() -> void:
 	var daily_reward := Progression.record_play(mode, m.played_aspect_counts[HUMAN])
 	var cosmetic_reward := {} if conquest_battle else Cosmetics.record_match(won, identity, m.winner, player.aspect_pool(), leader_id, m.played_aspect_counts[HUMAN])
 	var credits_earned := 0
-	if params.get("mode", "quick") == "quick" and m.winner != 2:
+	if mode in ["quick", "arena"] and m.winner != 2:
 		credits_earned = Progression.award_credits("battle:" + identity, Progression.BATTLE_WIN if won else Progression.BATTLE_LOSS)
 	var pack_reward := ""
-	if params.get("mode", "quick") == "quick" and params.get("traditional", params.get("format", -1) == 0):
+	if mode in ["quick", "arena"] and params.get("traditional", params.get("format", -1) == 0):
 		pack_reward = Progression.traditional_result(identity)
 	for c in get_tree().root.find_children("*", "", true, false):
 		if c is ChoicePanel or c is InspectOverlay:
@@ -1729,7 +1729,20 @@ func _game_over() -> void:
 		reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(reward)
 		v.move_child(reward, row.get_index())
-	if conquest_battle:
+	if mode == "arena":
+		var ladder: Dictionary = Save.data["arena"]
+		var old_tier := ArenaLadder.tier(int(ladder.get("wins", 0)))
+		ArenaLadder.record(ladder, m.winner)
+		Save.write()
+		var wins := int(ladder["wins"])
+		var standing := ArenaLadder.standing(wins)
+		if ArenaLadder.tier(wins) > old_tier:
+			standing = "Promoted to " + standing
+		v.add_child(UIKit.label(standing, 24, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		var next := SabaccButton.make("Return to Arena", SabaccButton.Style.PRIMARY, "play", true)
+		next.pressed.connect(func(): Router.go("quick", {"arena": true}))
+		row.add_child(next)
+	elif conquest_battle:
 		var result := _withdrawal_result if withdrawn else Conquest.finish_player_battle(params["battle"], m)
 		if not result.is_empty():
 			v.add_child(UIKit.label(Conquest.run.state["report"], 22, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER))

@@ -8,6 +8,7 @@ var show_subtitle := false
 var show_cost := true
 var card_extent := Vector2(158, 75)
 var highlighted := false
+var base_aspect := ""
 var _sentinel: UnitEffects
 var _production: Tween
 var _unpack := 1.0:
@@ -98,7 +99,7 @@ func _draw() -> void:
 		return
 	var face := Rect2(12, 4, size.x - 24, card_extent.y)
 	var aspects: Array = card.get("aspects", [])
-	var accent := UnitToken.frame_color(aspects)
+	var accent := UnitToken.frame_color(aspects) if base_aspect.is_empty() else Sabacc.aspect_color(base_aspect)
 	for depth in range(2 if copies == 0 else copies - 1, 0, -1):
 		var layer := UnitToken.silhouette(Rect2(face.position + Vector2(depth * 3.0, depth * 4.0), face.size))
 		draw_colored_polygon(layer, Color("#0c1722"))
@@ -109,7 +110,7 @@ func _draw() -> void:
 	var outline := UnitToken.silhouette(face)
 	UnitToken.draw_alignment_edge(self, outline, aspects, 0.75)
 	UnitToken.draw_art(self, face, outline, _art, Color("#8994a7") if disabled else Color.WHITE, UnitToken.ART_UV)
-	UnitToken.draw_face_frame(self, outline, Sabacc.C_GOLD if highlighted or (is_hovered() and not disabled) else accent, 0.85)
+	UnitToken.draw_face_frame(self, outline, Sabacc.C_GOLD if base_aspect.is_empty() and (highlighted or (is_hovered() and not disabled)) else accent, 0.85)
 	if _unpack < 1.0:
 		draw_colored_polygon(outline, Color(Sabacc.C_GOLD, 0.65 * (1.0 - _unpack)))
 		return

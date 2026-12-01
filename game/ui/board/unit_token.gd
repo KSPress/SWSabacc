@@ -215,7 +215,7 @@ func center_global() -> Vector2:
 func _draw() -> void:
 	var pts := silhouette(FACE)
 	var aspects := inst.aspects()
-	var frame_col := frame_color(aspects)
+	var frame_col := frame_color(aspects) if inst.command_aspect.is_empty() else Sabacc.aspect_color(inst.command_aspect)
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	_draw_attachments(frame_col)
 	draw_alignment_edge(self, pts, aspects)

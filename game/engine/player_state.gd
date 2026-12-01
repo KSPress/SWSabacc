@@ -7,6 +7,8 @@ var index := 0
 var display_name := "Player"
 var is_ai := false
 var ai_profile := "tempo"
+var ai_level := -1
+var command_aspect := ""
 var leader: CardInst
 var support_leader: CardInst
 var base: CardInst
@@ -78,6 +80,8 @@ func aspect_pool() -> Array:
 		out.append_array(commander.aspects())
 	if base and base != leader:
 		out.append_array(base.aspects())
+	if not command_aspect.is_empty():
+		out.append(command_aspect)
 	for unit in units:
 		if not unit.is_leader() and unit.has_constant("provides_aspects"):
 			out.append_array(unit.aspects())

@@ -40,6 +40,13 @@ func _run() -> void:
 	Save.data = Save.default_data()
 	Sabacc.settings["anim_speed"] = 1.0
 	Sabacc.settings["perf_mode"] = false
+	if only == "aspect-arena":
+		await _test_aspect_arena()
+		print("ASPECT AND ARENA INPUT: %d checks, %d failed" % [checks, failures])
+		if failures:
+			get_tree().quit(1)
+			await get_tree().process_frame
+		return
 	if only in ["conquest", "conquest-duel", "conquest-raiders"]:
 		if only == "conquest":
 			await _test_conquest()
@@ -388,7 +395,13 @@ func _test_conquest() -> void:
 			and not screen._starter_tiles["SOR_005"].button_pressed, "The last tapped leader is selected and receives the Sentinel marker")
 	await _shot("conquest-starter-variants")
 	await _shot("conquest-faction")
-	await _click(_button(screen, "Start conquest"))
+	var launch := _button(screen, "Start conquest")
+	var setup_scroll: ScrollContainer = screen._setup.get_parent().get_parent()
+	setup_scroll.ensure_control_visible(launch)
+	await _wait(0.2)
+	await _click(launch)
+	var base_picker: Control = get_tree().get_nodes_in_group("conquest_pause").back()
+	await _click(_button(base_picker, "Start conquest"))
 	for side in Conquest.run.state["factions"]:
 		side["next_order"] = 9999
 	Conquest.run.state["next_income"] = 9999
@@ -401,7 +414,7 @@ func _test_conquest() -> void:
 		"Inactive planets reject selection and fleet orders")
 	await _shot("conquest-randomized-galaxy")
 	# The existing scripted tour uses specific named planets.
-	Conquest.run = ConquestRun.start(CardDB.lib, 1, 16, 42, "JTL_012", false)
+	Conquest.run = ConquestRun.start(CardDB.lib, 1, 16, 42, "JTL_012", false, "", false)
 	for side in Conquest.run.state["factions"]:
 		side["next_order"] = 9999
 	Conquest.run.state["next_income"] = 9999
@@ -719,7 +732,7 @@ func _conquest_drag_commander(screen: Control, world: String, touch := false) ->
 func _test_raider_map() -> void:
 	await _size(1280, 720)
 	var galaxy := ConquestGalaxy
-	Conquest.run = ConquestRun.start(CardDB.lib, 0, 8, 381, "", false)
+	Conquest.run = ConquestRun.start(CardDB.lib, 0, 8, 381, "", false, "", false)
 	var run := Conquest.run
 	for faction in galaxy.PLAYER_FACTIONS:
 		run.state["factions"][faction]["next_order"] = 9999
@@ -757,7 +770,8 @@ func _test_raider_map() -> void:
 
 func _test_conquest_duel() -> void:
 	Save.unlock(["JTL_012"])
-	Conquest.start(1, 32, "JTL_012")
+	Conquest.run = ConquestRun.start(CardDB.lib, 1, 32, 13, "JTL_012", true, "", false)
+	Conquest.persist()
 	var run := Conquest.run
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
@@ -886,7 +900,7 @@ func _touch_commander(start: Vector2, finish: Vector2) -> void:
 
 
 func _test_replacement_recruitment() -> void:
-	Conquest.run = ConquestRun.start(CardDB.lib, 1, 8, 71, "", false)
+	Conquest.run = ConquestRun.start(CardDB.lib, 1, 8, 71, "", false, "", false)
 	var run := Conquest.run
 	for side in run.state["factions"]:
 		side["next_order"] = 9999
@@ -1578,3 +1592,122 @@ func _drag_hand_card_to_board(card: CardView) -> void:
 	release.position = finish
 	release.global_position = finish
 	get_viewport().push_input(release, true)
+
+func _test_aspect_arena() -> void:
+	await _size(390, 844)
+	Conquest.run = null
+	Save.data["conquest"] = {}
+	await _go("conquest")
+	var setup := get_tree().current_scene
+	var icons: HBoxContainer = setup._base_icons
+	check(icons.get_child_count() == 6, "Conquest setup shows all six base aspect icons")
+	var red := icons.get_child(2) as AspectIcon
+	var at := red.get_global_rect().get_center()
+	await _mouse(true, at)
+	await _mouse(false, at)
+	check(setup._starter_aspect == "aggression", "Clicking the aggression icon selects the base color")
+	await _shot("conquest-aspect-setup")
+	await _click(_button(setup, "Start conquest"))
+	check(Conquest.run != null and Conquest.run.fleet(0)["base_aspect"] == "aggression",
+		"The game starts with the selected aspect")
+	if Conquest.run == null:
+		return
+	var run := Conquest.run
+	var neutral: Array = run.state["worlds"].keys().filter(func(world): return run.state["worlds"][world]["owner"] == -1)
+	for world in neutral.slice(0, 2):
+		run.state["worlds"][world]["owner"] = 0
+	setup._show_commanders("Coruscant")
+	var recruit: ModalPanel = get_tree().get_nodes_in_group("conquest_pause").back()
+	var option: Button
+	for item in recruit.find_children("*", "Button", true, false):
+		if item.get_script() == preload("res://ui/kit/conquest_factory_card.gd"):
+			option = item
+			break
+	check(option != null, "The fleet recruitment dialog offers local commanders")
+	if option != null:
+		recruit._scroll.ensure_control_visible(option)
+		await _wait(0.25)
+		await _click(option)
+		var inspect := _button(recruit, "Commission fleet")
+		check(inspect != null, "Commission first opens the leader inspection")
+		if inspect != null:
+			await _click(inspect)
+			var chooser: ModalPanel = get_tree().get_nodes_in_group("conquest_pause").back()
+			var rows := chooser.box.get_children().filter(func(child):
+				return child is HBoxContainer and child.get_child_count() == 6 and child.get_child(0) is AspectIcon)
+			check(not rows.is_empty() and chooser != recruit, "Commissioning opens a six-aspect popup")
+			if not rows.is_empty():
+				var blue: AspectIcon = rows[0].get_child(0)
+				at = blue.get_global_rect().get_center()
+				await _mouse(true, at)
+				await _mouse(false, at)
+				await _shot("conquest-commission-aspect")
+				await _click(_button(chooser, "Commission fleet"))
+				check(run.fleets(0).size() == 2 and run.fleet(0, 1)["base_aspect"] == "vigilance"
+					and run.production_aspects("Coruscant", 0).back() == "vigilance",
+					"The new fleet uses its chosen color and sets the shared planet's production palette")
+
+	await _size(1280, 720)
+	await _go("hub", {"section": "battles"})
+	var hub := get_tree().current_scene
+	var arena := _button(hub, "Arena")
+	check(arena != null, "Arena is available under Battles")
+	if arena == null:
+		return
+	await _click(arena)
+	var lobby := get_tree().current_scene
+	check(_button(lobby, "Enter Arena").disabled, "Arena requires a saved player-made Premier deck")
+	var opponent := ArenaLadder.rival(CardDB.lib, CardDB.spotlight_for_mode("traditional"), 2)
+	check(not opponent.is_empty(), "Published Premier deck pool contains a legal rival")
+	if opponent.is_empty():
+		return
+	var own := {"id": "arena_input_deck", "name": "Arena input deck", "leader": opponent["leader"],
+		"base": opponent["base"], "cards": opponent["cards"].duplicate()}
+	Save.data["decks"] = [own]
+	Save.unlock(Save.deck_list(own) + [own["leader"], own["base"]])
+	Save.data["arena"]["wins"] = 2
+	await _go("quick", {"arena": true})
+	lobby = get_tree().current_scene
+	await _shot("arena-lobby")
+	var start := _button(lobby, "Enter Arena")
+	check(start != null and not start.disabled, "Arena accepts an owned legal player-made deck")
+	if start == null or start.disabled:
+		return
+	await _click(start)
+	var match_screen := get_tree().current_scene
+	check(Router.params.get("mode") == "arena" and match_screen.m.players[1].ai_level == 0
+		and match_screen.m.rules.deck_min == 50 and match_screen.m.rules.aspect_penalties,
+		"Arena launches the selected deck against a ranked bot with Premier rules")
+	match_screen.m.set_winner(0, "Promotion test")
+	match_screen._game_over()
+	await _wait(0.45)
+	check(Save.data["arena"]["wins"] == 3 and ArenaLadder.tier(3) == 1,
+		"An Arena win saves progress and promotes Bronze to Silver")
+	var next := _button(match_screen, "Return to Arena")
+	if next:
+		await _click(next)
+		lobby = get_tree().current_scene
+		check("Silver" in lobby._arena_info.text and ArenaLadder.rival(CardDB.lib, CardDB.spotlight_for_mode("traditional"), 3)["id"] != opponent["id"],
+			"Promotion changes the opponent and the next rank shown")
+	var previous := -INF
+	for level in ArenaLadder.RANKS.size():
+		var wins := level * ArenaLadder.WINS_PER_RANK
+		var rival := ArenaLadder.rival(CardDB.lib, CardDB.spotlight_for_mode("traditional"), wins)
+		var strength := ArenaLadder.deck_strength(CardDB.lib, rival)
+		check(strength >= previous, "Arena promotes to more consistent Premier decks")
+		previous = strength
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 420 + level
+		var config := QuickMatch.config_for(own, rival, RuleSet.premier(), ArenaLadder.PROFILES[level], rng)
+		config["players"][1]["ai_level"] = level
+		var simulation := Match.new()
+		simulation.setup(CardDB.lib, config)
+		for action in 750:
+			if simulation.winner >= 0:
+				break
+			if simulation.pending.is_empty():
+				AiBot.act(simulation)
+			else:
+				AiBot.choose(simulation)
+			simulation.events.clear()
+		check(simulation.winner >= 0, "A Premier match completes with the %s Arena bot" % ArenaLadder.RANKS[level])

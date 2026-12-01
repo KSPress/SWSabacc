@@ -18,10 +18,10 @@ func restore() -> void:
 	run = null if saved.is_empty() else ConquestRun.new(CardDB.lib, saved)
 
 
-func start(faction: int, size: int, leader := "") -> void:
+func start(faction: int, size: int, leader := "", base_aspect := "") -> void:
 	if leader not in starter_commanders(faction):
 		leader = ConquestGalaxy.FACTIONS[faction]["leader"]
-	run = ConquestRun.start(CardDB.lib, faction, size, int(randi()), leader)
+	run = ConquestRun.start(CardDB.lib, faction, size, int(randi()), leader, true, base_aspect)
 	_simulations.clear()
 	persist()
 

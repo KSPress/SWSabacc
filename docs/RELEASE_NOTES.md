@@ -1,3 +1,10 @@
+SWU Sabacc 8.4.1
+
+- New Galactic Conquest campaigns use SWU aspect penalties. Choose a base aspect for each new or replacement commander. The base aspect colors the commander's outline and helps determine which cards planets can produce.
+- Conquest fleets open with 20 cards and 20 HP. Printed aspect waivers remain available.
+- Arena is available under Battles. Bring an owned Premier-legal deck and climb from Bronze to Kyber against stronger bot decks.
+
+
 SWU Sabacc 8.4
 
 - Galactic Conquest now offers different Empire and Rebel commanders and local units on Mandalore, Jedha, Tantiss, and Jakku.

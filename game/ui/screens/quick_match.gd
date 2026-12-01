@@ -13,6 +13,8 @@ const SlotCard := preload("res://ui/screens/deck_editor.gd").SlotCard
 
 var _format := 0                # 0 standard, 1 quick
 var _profile := 1
+var _arena := false
+var _arena_info: Label
 var _scroll: ScrollContainer
 var _box: VBoxContainer
 var _flow: HFlowContainer
@@ -82,13 +84,14 @@ static func config_for(you: Dictionary, opp: Dictionary, rules: RuleSet, profile
 # ---------------------------------------------------------------- UI
 
 func build() -> void:
+	_arena = Router.params.get("arena", false)
 	_format = int(Router.params.get("format", 0))
-	if _format == 0 and (not Progression.owns(_auto["leader"]) or not Progression.owns(_auto["base"])):
+	if not _arena and _format == 0 and (not Progression.owns(_auto["leader"]) or not Progression.owns(_auto["base"])):
 		var starters := CardDB.spotlight_for_mode("traditional")
 		starters = starters.filter(func(deck): return Progression.deck_owned(deck))
 		if not starters.is_empty():
 			_auto = {"leader": starters[0]["leader"], "base": starters[0]["base"]}
-	set_header("Quick Battle" if _format > 0 else "Standard Battle", "play")
+	set_header("Arena" if _arena else ("Quick Battle" if _format > 0 else "Standard Battle"), "play")
 	bg.backdrop = Art.ui_texture("coruscant")
 	bg.backdrop_alpha = 0.25
 	_scroll = ScrollContainer.new()
@@ -97,6 +100,10 @@ func build() -> void:
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 12)
 	_scroll.add_child(_box)
+	if _arena:
+		_arena_info = UIKit.label("", 21, Sabacc.C_GOLD)
+		_arena_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(_arena_info)
 	if _format == 1:
 		_mode_btn = SabaccButton.make("", SabaccButton.Style.GOLD, "ground")
 		_mode_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -137,12 +144,25 @@ func build() -> void:
 		_refresh_labels())
 	_ai_btn.custom_minimum_size.x = 220
 	actions.add_child(_ai_btn)
+	_opp_btn.visible = not _arena
+	_ai_btn.visible = not _arena
+	if _arena:
+		var edit_decks := SabaccButton.make("My Decks", SabaccButton.Style.GHOST, "deck")
+		edit_decks.pressed.connect(func(): Router.go("decks"))
+		actions.add_child(edit_decks)
 	_go = SabaccButton.make("Battle!", SabaccButton.Style.PRIMARY, "fight", true)
 	_go.custom_minimum_size = Vector2(220, 64)
 	_go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_go.pressed.connect(_start)
 	actions.add_child(_go)
 	_fill_decks()
+
+
+func request_screen_back() -> bool:
+	if _arena:
+		Router.go("hub", {"section": "battles"})
+		return true
+	return super.request_screen_back()
 
 
 func _mode() -> String:
@@ -165,7 +185,9 @@ func _fill_decks() -> void:
 		c.queue_free()
 	_tiles.clear()
 	_choices.clear()
-	if _format == 0:
+	if _arena:
+		_choices.assign(Save.decks())
+	elif _format == 0:
 		for d in Save.decks():
 			_choices.append(d)
 		_choices.append({"auto": true, "name": "Auto-build", "icon": "gear", "leader": _auto["leader"], "base": _auto["base"], "count": DeckBuilder.minimum_size(CardDB.lib, RuleSet.premier(), _auto["base"])})
@@ -192,7 +214,12 @@ func _fill_decks() -> void:
 		UIKit.pop_in(t, i * 0.03)
 		i += 1
 	_sel = -1
-	var first := _choices.find_custom(func(deck): return not deck.get("spotlight", false) or Progression.deck_owned(deck))
+	var first := _choices.find_custom(func(deck):
+		if _arena:
+			return Progression.deck_owned(deck) and ArenaLadder.deck_problem(CardDB.lib, deck, Save.deck_list(deck)).is_empty()
+		return not deck.get("spotlight", false) or Progression.deck_owned(deck))
+	if first < 0 and _arena and not _choices.is_empty():
+		first = 0
 	if first >= 0:
 		_select(first)
 	_refresh_labels()
@@ -235,6 +262,9 @@ func _cycle_opp() -> void:
 
 
 func _refresh_labels() -> void:
+	if _arena:
+		_refresh_arena()
+		return
 	if _mode_btn:
 		var m: Array = Sabacc.QUICK_MODES.get(_mode(), ["?", ""])
 		_mode_btn.text = "Mode: %s — %s  (tap to change)" % [m[0], m[1]]
@@ -263,7 +293,45 @@ func _refresh_labels() -> void:
 	_go.disabled = not ok
 
 
+func _arena_deck_problem() -> String:
+	if _sel < 0:
+		return "Build a Premier deck in My Decks."
+	var deck: Dictionary = _choices[_sel]
+	if not Progression.deck_owned(deck):
+		return "This deck contains locked cards."
+	return ArenaLadder.deck_problem(CardDB.lib, deck, Save.deck_list(deck))
+
+
+func _refresh_arena() -> void:
+	var wins := int(Save.data["arena"].get("wins", 0))
+	var rival := ArenaLadder.rival(CardDB.lib, _opp_pool(), wins)
+	var problem := _arena_deck_problem()
+	_arena_info.text = ArenaLadder.standing(wins) + "\nNext opponent · " + str(rival.get("name", "Unavailable"))
+	if not problem.is_empty():
+		_arena_info.text += "\n" + problem
+	_go.text = "Enter Arena"
+	_go.disabled = not problem.is_empty() or rival.is_empty()
+
+
+func _start_arena() -> void:
+	if not _arena_deck_problem().is_empty():
+		return
+	var wins := int(Save.data["arena"].get("wins", 0))
+	var rival := ArenaLadder.rival(CardDB.lib, _opp_pool(), wins)
+	if rival.is_empty():
+		return
+	var level := ArenaLadder.tier(wins)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var cfg := config_for(_choices[_sel], rival, RuleSet.premier(), ArenaLadder.PROFILES[level], rng)
+	cfg["players"][1]["ai_level"] = level
+	Router.go("match", {"mode": "arena", "traditional": true, "cfg": cfg, "theme": "auto", "title": "Arena · " + ArenaLadder.RANKS[level]})
+
+
 func _start() -> void:
+	if _arena:
+		_start_arena()
+		return
 	if _sel < 0:
 		return
 	var rng := RandomNumberGenerator.new()

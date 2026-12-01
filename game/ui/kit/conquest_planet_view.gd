@@ -183,6 +183,9 @@ func refresh() -> void:
 	_summary.text = ""
 	if owned:
 		_summary.text = "%d/2 slots · %d reserves" % [site["facilities"].size() + site["construction"].size(), site["cards"].size()]
+		var aspects := run.production_aspects(world, _faction)
+		if not aspects.is_empty():
+			_summary.text += "\n" + " / ".join(aspects.map(func(aspect): return str(aspect).capitalize()))
 	elif not visible:
 		_summary.text = "Reconnaissance needed"
 	_manage.visible = owned
@@ -222,13 +225,15 @@ func _refresh_orbit(visible: bool) -> void:
 			var battle: Dictionary = run.state["battles"].get(fleet["engagement"], {})
 			var at: String = battle.get("world", fleet["world"])
 			if at == world and fleet["route"].is_empty():
-				key = [faction, index, fleet["leader"] if fleet["leader_alive"] else "", fleet["cards"].size()]
+				var aspect: String = fleet.get("base_aspect", "") if run.uses_aspects() and fleet["leader_alive"] else ""
+				key = [faction, index, fleet["leader"] if fleet["leader_alive"] else "", fleet["cards"].size(), aspect]
 				break
 		if not key.is_empty():
 			break
 	_orbit.visible = not key.is_empty()
 	if not key.is_empty() and key != _orbit_key:
-		_orbit.bind(key[2], key[3], key[1], GALAXY.FACTIONS[key[0]]["color"], key[0] == _faction)
+		var outline: Color = GALAXY.FACTIONS[key[0]]["color"] if key[4].is_empty() else Sabacc.aspect_color(key[4])
+		_orbit.bind(key[2], key[3], key[1], outline, key[0] == _faction)
 	_orbit_key = key
 
 
