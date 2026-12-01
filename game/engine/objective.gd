@@ -73,7 +73,7 @@ class SurviveRounds extends Objective:
 	func on_action_start(m: Match) -> void:
 		for wave in params.get("reinforcements", []):
 			if int(wave["round"]) == m.round_num:
-				m._log("Imperial reinforcements arrive.")
+				m._log(wave.get("message", "Enemy reinforcements arrive."))
 				for id in wave["cards"]:
 					if m.lib.has(id):
 						var unit := m._new_inst(id, 1)
@@ -81,7 +81,10 @@ class SurviveRounds extends Objective:
 
 	func on_round_end(m: Match) -> void:
 		if check(m) < 0 and m.round_num >= int(params.get("rounds", 4)) and m.players[0].base_remaining() > 0:
-			m.set_winner(0, "survived")
+			if params.get("ends_in_defeat", false):
+				m.set_winner(1, params.get("ending_reason", "The duel ends in defeat."))
+			else:
+				m.set_winner(0, "survived")
 
 	func check(m: Match) -> int:
 		if params.get("protect_leader", false):
@@ -228,6 +231,7 @@ class Duel extends Objective:
 
 class Hunt extends Objective:
 	var _waiting: Array[CardInst] = []
+	var _defeated := false
 
 	func setup(m: Match) -> void:
 		var deck: Array = m.players[1].deck
@@ -235,6 +239,8 @@ class Hunt extends Objective:
 			var card: CardInst = deck[index]
 			if card.id == params.get("target", ""):
 				card.flags["hunt_target"] = true
+				if params.get("defeat_only", false):
+					card.flags["objective_target"] = true
 				_waiting.append(card)
 				deck.remove_at(index)
 
@@ -249,7 +255,13 @@ class Hunt extends Objective:
 			position += 1
 		_waiting.clear()
 
+	func on_protected_lost(_m: Match, unit: CardInst) -> void:
+		if unit.flags.get("hunt_target", false) and unit.zone == "discard":
+			_defeated = true
+
 	func check(m: Match) -> int:
+		if params.get("defeat_only", false):
+			return 0 if _defeated else -1
 		var id: String = params.get("target", "")
 		for c in m.players[1].discard:
 			if c.id == id:

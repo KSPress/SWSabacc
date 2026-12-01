@@ -1,3 +1,10 @@
+SWU Sabacc 8.4.2
+
+- Saga Campaign now has three playable chapters in each of Episodes I–VI, with branching routes, randomized encounters, and themed deck rewards.
+- New objectives include Naboo's two-front finale, the Geonosis arena and clone reinforcements, and Anakin's story defeat on Mustafar.
+- Added new scene art across all six episodes, an animated Kamino arrival, and the Attack of the Clones poster reward.
+
+
 SWU Sabacc 8.4.1
 
 - New Galactic Conquest campaigns use SWU aspect penalties. Choose a base aspect for each new or replacement commander. The base aspect colors the commander's outline and helps determine which cards planets can produce.

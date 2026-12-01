@@ -85,7 +85,8 @@ func _retheme() -> void:
 	_datapad._refresh_emblem()
 	_datapad.queue_redraw()
 	_photo = Cosmetics.background_texture(_spec.get("art", "")) if _spec["kind"] == "planet" else null
-	SagaScenes.set_film_photo(_film, _photo, _spec.get("film", false))
+	SagaScenes.set_film_photo(_film, _photo, _spec.get("film", false),
+		_spec.get("crop_focus_y", -1.0), _spec.get("motion", ""))
 	queue_redraw()
 
 

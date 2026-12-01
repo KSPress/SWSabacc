@@ -20,6 +20,7 @@ var lib: CardLibrary
 var rules: RuleSet
 var players: Array = []
 var linked_duel_cards: Array = []
+var ground_duel := false
 var lando_space_campaign := false
 var removed_enemy_traits := [{}, {}]
 var rng := RandomNumberGenerator.new()
@@ -32,6 +33,7 @@ var named_card_rules: Array[Dictionary] = []
 var active := 0
 var initiative := 0
 var consecutive_passes := 0
+var outcome_reason := ""
 var winner := -1                # 0/1, 2 = draw
 var events: Array = []
 var log_lines: Array = []
@@ -92,6 +94,7 @@ func setup(p_lib: CardLibrary, cfg: Dictionary) -> void:
 	lib = p_lib
 	rules = cfg.get("rules", RuleSet.premier())
 	linked_duel_cards = cfg.get("linked_duel_cards", [])
+	ground_duel = cfg.get("ground_duel", false)
 	lando_space_campaign = cfg.get("lando_space_campaign", false)
 	seed_value = int(cfg.get("seed", randi()))
 	rng.seed = seed_value
@@ -1292,6 +1295,7 @@ func set_winner(w: int, why := "") -> void:
 	if winner >= 0:
 		return
 	winner = w
+	outcome_reason = why
 	phase = "over"
 	pending = {}
 	frames.clear()
@@ -1461,6 +1465,8 @@ func _put_in_play(u: CardInst, arena: String, exhausted := true, apply_entry_rul
 	u.flags.erase("base_attack_phases")
 	u.entry_serial += 1
 	u.zone = arena
+	if ground_duel and arena == "space":
+		u.flags["ground_duel"] = true
 	u.finish_copy_entry()
 	u.exhausted = exhausted
 	u.entered_phase = phase_serial

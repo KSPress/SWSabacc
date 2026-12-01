@@ -324,12 +324,19 @@ func buy_pack(set_code: String) -> String:
 	return id
 
 
-func grant(source: String, identity: String, card_count := 10) -> String:
+func grant(source: String, identity: String, card_count := 10, themed_cards := []) -> String:
 	var s := state()
 	if Cosmetics.state()["gm"] or s["claimed"].has(identity):
 		return ""
 	var set_code: String = CardLibrary.BOOSTER_SETS.pick_random()
-	var id := _queue_pack(source, set_code, false, card_count)
+	var pool: Array = themed_cards.filter(func(card_id):
+		var card := CardDB.card(card_id)
+		return not card.get("custom", false) and card.get("type") in ["unit", "event", "upgrade"])
+	if not pool.is_empty():
+		var skin: String = CardDB.card(pool[0]).get("set", "")
+		if skin in CardLibrary.BOOSTER_SETS:
+			set_code = skin
+	var id := _queue_pack(source, set_code, false, card_count, pool)
 	if not id.is_empty():
 		s["claimed"][identity] = true
 		Save.write()
@@ -337,12 +344,12 @@ func grant(source: String, identity: String, card_count := 10) -> String:
 	return id
 
 
-func _queue_pack(source: String, set_code: String, account_pack := false, card_count := 10) -> String:
+func _queue_pack(source: String, set_code: String, account_pack := false, card_count := 10, themed_cards := []) -> String:
 	var s := state()
 	var random := RandomNumberGenerator.new()
 	random.randomize()
 	var cards: Array = []
-	var pool := _pool(set_code)
+	var pool := _pool(set_code) if themed_cards.is_empty() else themed_cards
 	if pool.is_empty():
 		return ""
 	for index in card_count:

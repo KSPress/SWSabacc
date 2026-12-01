@@ -2,210 +2,119 @@
   "episode": 1,
   "roman": "I",
   "title": "The Phantom Menace",
-  "crawl": "A Trade Federation blockade threatens the peaceful world of Naboo.",
+  "crawl": "The Trade Federation has blockaded Naboo. Two Jedi seek a way to end the occupation while a hidden Sith pursues them.",
   "alignment": "heroism",
+  "treasures": {
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
+      }
+    }
+  },
   "chapters": [
     {
       "id": "ep1_ch1_naboo",
       "episode": 1,
       "number": 1,
-      "title": "The Invasion of Naboo",
-      "intro": "Survive hostile negotiations, befriend the Gungans, and help Queen Amidala escape.",
+      "title": "Escape to the Swamps",
+      "intro": "Qui-Gon and Obi-Wan are trapped aboard the Trade Federation flagship. Reach Naboo, then cross the occupied swamps with Jar Jar.",
+      "alignment": "heroism",
+      "player_name": "Jedi envoys",
+      "ruleset": "campaign",
+      "board_theme": "space",
       "leader_options": [
-        "LOF_016",
-        "LOF_008"
+        "LOF_016"
       ],
+      "fixed_story_leaders": true,
       "base_sequence": [
         "HMW_025"
       ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
       "starting_deck": [
-        "LOF_200",
+        "SEC_095",
+        "SEC_095",
+        "TWI_059",
         "LOF_096",
-        "SEC_101",
+        "LOF_096",
+        "LOF_094",
+        "LOF_145",
+        "TWI_193",
+        "TWI_193",
+        "TWI_192",
         "SEC_120",
-        "LOF_247",
-        "TWI_202",
-        "HMW_077",
-        "SEC_111",
-        "HMW_226",
-        "LOF_190",
-        "LAW_088",
-        "SEC_110",
-        "SOR_059",
-        "TWI_174",
-        "JTL_075",
-        "LOF_261",
         "LOF_201",
-        "SHD_070"
+        "LOF_201",
+        "SOR_054",
+        "TWI_052",
+        "TWI_099",
+        "TWI_122",
+        "TWI_171",
+        "TWI_127",
+        "LOF_053"
       ],
       "reward_pool": [
-        "SEC_120",
-        "SEC_101",
-        "HMW_077",
+        "LOF_201",
+        "LOF_096",
+        "LOF_094",
+        "TWI_052",
+        "TWI_193",
+        "HMW_084",
+        "TWI_202",
         "LOF_247",
         "HMW_226",
+        "SEC_120",
+        "TWI_099",
+        "TWI_171"
+      ],
+      "unlocks_on_clear": [
+        "LOF_016",
+        "LOF_201",
         "LOF_096"
       ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
       "arenas": [
         "ground"
       ],
-      "ruleset": "campaign",
-      "alignment": "heroism",
-      "base_hp_override": 30,
-      "unlocks_on_clear": [
-        "LOF_016",
-        "LOF_008"
-      ],
-      "board_theme": "forest",
-      "player_extra_resources": 1,
-      "nodes": [
-        {
-          "id": "negotiations",
-          "title": "Hostile Negotiations",
-          "desc": "The Trade Federation's battle droids close on the ambassadors.",
-          "type": "fight",
-          "enemy": {
-            "name": "Trade Federation Boarding Party",
-            "hp": 12,
-            "deck": [
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174"
-            ],
-            "preplaced": []
-          },
-          "objective": {
-            "type": "standard"
-          }
-        },
-        {
-          "id": "jar_jar",
-          "type": "event",
-          "title": "A Gungan Guide",
-          "desc": "Jar Jar leads the party through occupied Naboo and below the lake.",
-          "event": {
-            "choices": [
-              {
-                "label": "Accept Jar Jar's help",
-                "effect": {
-                  "add_cards": [
-                    "TWI_202",
-                    "HMW_077"
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "id": "occupation",
-          "title": "Occupied Theed",
-          "desc": "Find the royal party before the droid patrol reaches it.",
-          "type": "fight",
-          "enemy": {
-            "name": "Theed Patrol",
-            "hp": 14,
-            "deck": [
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174"
-            ],
-            "preplaced": []
-          },
-          "objective": {
-            "type": "standard"
-          }
-        },
-        {
-          "id": "gungan_cache",
-          "type": "rest",
-          "title": "Gungan Hideout",
-          "desc": "Stock up before getting the Queen out.",
-          "shop": true,
-          "offers": [
-            {
-              "id": "repair",
-              "label": "Repair up to 8 base damage",
-              "cost": 20,
-              "amount": 8
-            },
-            {
-              "id": "experience",
-              "label": "Give a unit Experience",
-              "cost": 20
-            }
-          ]
-        },
-        {
-          "id": "boss",
-          "title": "Escape from Theed",
-          "desc": "Keep the escape route open until the royal party is clear.",
-          "type": "boss",
-          "enemy": {
-            "name": "Trade Federation Occupation",
-            "hp": 25,
-            "deck": [
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174"
-            ],
-            "preplaced": [
-              {
-                "id": "TWI_229",
-                "ready": false
-              }
-            ]
-          },
-          "objective": {
-            "type": "survive_n",
-            "params": {
-              "rounds": 5,
-              "text": "Hold out until the Queen escapes the occupation.",
-              "objective_only": true
-            }
-          },
-          "player_preplaced": [
-            {
-              "id": "SEC_101",
-              "ready": false
-            }
-          ],
-          "battle_rules": {
-            "deck_out_damage": 0
-          }
-        }
-      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
       "map": {
         "rows": [
           [
             "negotiations"
           ],
           [
+            "hangar",
+            "service_tunnels"
+          ],
+          [
             "jar_jar"
           ],
           [
-            "occupation"
+            "swamp",
+            "droid_patrol"
           ],
           [
             "gungan_cache"
@@ -216,12 +125,23 @@
         ],
         "edges": {
           "negotiations": [
+            "hangar",
+            "service_tunnels"
+          ],
+          "hangar": [
+            "jar_jar"
+          ],
+          "service_tunnels": [
             "jar_jar"
           ],
           "jar_jar": [
-            "occupation"
+            "swamp",
+            "droid_patrol"
           ],
-          "occupation": [
+          "swamp": [
+            "gungan_cache"
+          ],
+          "droid_patrol": [
             "gungan_cache"
           ],
           "gungan_cache": [
@@ -229,199 +149,779 @@
           ]
         }
       },
+      "nodes": [
+        {
+          "id": "negotiations",
+          "title": "Hostile Negotiations",
+          "desc": "Battle droids cut off the embassy chamber. Clear a path toward the hangar.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Trade Federation",
+            "base": "TWI_022",
+            "hp": 10,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "hangar",
+          "title": "Hangar Lockdown",
+          "desc": "Cut through the hangar before the landing ships depart.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Hangar garrison",
+            "base": "TWI_022",
+            "hp": 11,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_229",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "service_tunnels",
+          "title": "The Service Tunnels",
+          "desc": "A small patrol blocks the maintenance route to a landing craft.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Droid patrol",
+            "base": "TWI_022",
+            "hp": 11,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "jar_jar",
+          "title": "A Gungan Guide",
+          "desc": "On Naboo, Jar Jar offers a route through the swamps while Federation patrols search the landing area.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Follow Jar Jar",
+                "effect": {
+                  "add_cards": [
+                    "TWI_202",
+                    "HMW_084"
+                  ],
+                  "heal": 4
+                }
+              },
+              {
+                "label": "Take the high bank",
+                "effect": {
+                  "add_cards": [
+                    "TWI_059",
+                    "LOF_247"
+                  ],
+                  "heal": 4
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ]
+        },
+        {
+          "id": "swamp",
+          "title": "The Swamp Passage",
+          "desc": "Keep the guide alive as predators converge in the shallows.",
+          "type": "objective",
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "enemy": {
+            "name": "Swamp wildlife",
+            "base": "HMW_033",
+            "hp": 20,
+            "deck": [
+              "HMW_090",
+              "HMW_094",
+              "LOF_114",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "defend_unit",
+            "params": {
+              "rounds": 3,
+              "objective_only": true,
+              "protect_unit": "TWI_202",
+              "protect_hp": 10,
+              "name": "Jar Jar"
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "droid_patrol",
+          "title": "Droids in the Reeds",
+          "desc": "Evade a Federation sweep along the route to Otoh Gunga.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep1_naboo_canals"
+          ],
+          "enemy": {
+            "name": "Federation landing force",
+            "base": "TWI_022",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              },
+              {
+                "id": "TWI_229",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "gungan_cache",
+          "title": "The Gungan Hideout",
+          "desc": "The Gungans offer a moment to regroup before the final crossing.",
+          "type": "rest",
+          "scenes": [
+            "saga_ep1_naboo_rooftops"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "Across the Flooded Pass",
+          "desc": "Clear the droid commander and the predator blocking the Gungan escape route.",
+          "type": "boss",
+          "scenes": [
+            "saga_ep1_naboo_waterfall"
+          ],
+          "enemy": {
+            "name": "Droid pursuit and swamp predators",
+            "base": "HMW_033",
+            "hp": 26,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_081",
+                "ready": false,
+                "hp": 5
+              },
+              {
+                "id": "HMW_090",
+                "ready": false,
+                "hp": 6,
+                "power": 3
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "TWI_081",
+                "HMW_090"
+              ],
+              "text": "Defeat the commando and Opee sea killer.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            },
+            {
+              "id": "HMW_084",
+              "ready": true
+            }
+          ],
+          "ending": "Jar Jar leads the Jedi to safety as the Federation tightens its grip on Naboo."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Confiscated Sabers",
+          "desc": "The droids left a security locker open.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Qui-Gon Jinn's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_201"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Jedi Consular",
+                "effect": {
+                  "add_cards": [
+                    "LOF_094"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Engineering Locker",
+          "desc": "Access the maintenance supplies before leaving the ship.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Qui-Gon Jinn's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_201"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "The Gungan Scouts",
+          "desc": "Local scouts offer a safe route through the reeds.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Gungan Warrior",
+                "effect": {
+                  "add_cards": [
+                    "LOF_247"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "A Sunken Cargo Crate",
+          "desc": "A Federation crate drifts into the swamp.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Otoh Gunga Supplies",
+          "desc": "Gungan defenders prepare the last crossing.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Synchronized Strike",
+                "effect": {
+                  "add_cards": [
+                    "TWI_099"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Gunga City Guard",
+                "effect": {
+                  "add_cards": [
+                    "HMW_084"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "The Hidden Jetty",
+          "desc": "A concealed jetty offers a place to resupply.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Synchronized Strike",
+                "effect": {
+                  "add_cards": [
+                    "TWI_099"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "hangar",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "swamp",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
       "next_chapter": "ep1_ch2_chosen"
     },
     {
       "id": "ep1_ch2_chosen",
       "episode": 1,
       "number": 2,
-      "title": "The Chosen One",
-      "intro": "Find Anakin in Mos Espa and get him and the Queen safely off Tatooine.",
+      "title": "Maul on Tatooine",
+      "intro": "Darth Maul follows a faint signal across Tatooine. Track the stranded Jedi before their ship leaves the desert.",
+      "alignment": "villainy",
+      "player_name": "Darth Maul",
+      "ruleset": "campaign",
+      "board_theme": "saga_tatooine_canyon",
       "leader_options": [
-        "LOF_016",
-        "LOF_008"
+        "LOF_009"
       ],
+      "fixed_story_leaders": true,
       "base_sequence": [
-        "HMW_019"
+        "HMW_026"
       ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
       "starting_deck": [
-        "LOF_200",
-        "LOF_096",
-        "SEC_101",
-        "SEC_120",
-        "LOF_247",
-        "TWI_202",
-        "HMW_077",
-        "SEC_111",
-        "HMW_226",
-        "LOF_190",
-        "LAW_088",
-        "SEC_110",
-        "SOR_059",
+        "LOF_140",
+        "LOF_140",
+        "LOF_138",
+        "LOF_176",
+        "SEC_238",
+        "SEC_238",
+        "LOF_155",
+        "LOF_155",
+        "LOF_233",
+        "SEC_239",
+        "LOF_155",
+        "LAW_151",
+        "LAW_250",
+        "JTL_216",
+        "SEC_239",
+        "SOR_210",
+        "LAW_107",
         "TWI_174",
-        "JTL_075",
-        "LOF_261",
-        "LOF_201",
-        "SHD_070"
+        "TWI_069",
+        "SOR_137"
       ],
       "reward_pool": [
-        "LAW_088",
-        "LOF_190",
-        "LOF_065",
-        "SEC_110",
-        "HMW_226",
-        "LOF_261"
+        "LOF_140",
+        "LOF_155",
+        "SEC_238",
+        "LOF_176",
+        "LOF_138",
+        "LAW_250",
+        "LOF_209",
+        "SOR_205",
+        "LAW_238",
+        "LAW_107",
+        "TWI_174",
+        "SOR_137"
       ],
+      "unlocks_on_clear": [
+        "LOF_009",
+        "LOF_140",
+        "LOF_155"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
       "arenas": [
         "ground"
       ],
-      "ruleset": "campaign",
-      "alignment": "heroism",
-      "base_hp_override": 30,
-      "unlocks_on_clear": [
-        "LOF_016",
-        "LOF_008"
-      ],
-      "board_theme": "saga_tatooine_canyon",
-      "player_extra_resources": 1,
-      "nodes": [
-        {
-          "id": "mos_espa",
-          "title": "Mos Espa",
-          "desc": "Drive off opportunists drawn to the stranded party.",
-          "type": "fight",
-          "enemy": {
-            "name": "Mos Espa Scum",
-            "hp": 13,
-            "deck": [
-              "LAW_218",
-              "LAW_159",
-              "SOR_247",
-              "LOF_209",
-              "HMW_224",
-              "LAW_218",
-              "LAW_159",
-              "SOR_247",
-              "LOF_209",
-              "HMW_224"
-            ],
-            "preplaced": []
-          },
-          "objective": {
-            "type": "standard"
-          }
-        },
-        {
-          "id": "podrace",
-          "type": "event",
-          "title": "The Podrace",
-          "desc": "Anakin wins his freedom in the Boonta Eve Classic.",
-          "event": {
-            "choices": [
-              {
-                "label": "Recruit Anakin",
-                "effect": {
-                  "add_cards": [
-                    "LAW_088",
-                    "LOF_190"
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "id": "dunes",
-          "title": "Across the Dunes",
-          "desc": "Reach the ship before the Tusken war party cuts off the route.",
-          "type": "fight",
-          "enemy": {
-            "name": "Tusken War Party",
-            "hp": 13,
-            "deck": [
-              "HMW_224",
-              "HMW_181",
-              "LOF_209",
-              "TWI_174",
-              "HMW_224",
-              "HMW_181",
-              "LOF_209",
-              "TWI_174"
-            ],
-            "preplaced": []
-          },
-          "objective": {
-            "type": "standard"
-          }
-        },
-        {
-          "id": "parts",
-          "type": "rest",
-          "title": "Mos Espa Parts Yard",
-          "desc": "Collect supplies and repair before leaving.",
-          "shop": true,
-          "offers": [
-            {
-              "id": "repair",
-              "label": "Repair up to 8 base damage",
-              "cost": 20,
-              "amount": 8
-            },
-            {
-              "id": "experience",
-              "label": "Give a unit Experience",
-              "cost": 20
-            }
-          ]
-        },
-        {
-          "id": "boss",
-          "title": "Maul in the Dunes",
-          "desc": "Survive Maul's ambush until the ship takes off.",
-          "type": "boss",
-          "enemy": {
-            "name": "Darth Maul",
-            "commander_unit": "TWI_135",
-            "hp": 24,
-            "deck": [
-              "LOF_209",
-              "HMW_224",
-              "SOR_139",
-              "LOF_209",
-              "HMW_224",
-              "SOR_139"
-            ],
-            "preplaced": [
-              {
-                "id": "TWI_135",
-                "ready": false,
-                "hp": 6
-              }
-            ]
-          },
-          "objective": {
-            "type": "survive_n",
-            "params": {
-              "rounds": 4,
-              "text": "Survive four rounds and escape Darth Maul.",
-              "objective_only": true
-            }
-          },
-          "battle_rules": {
-            "deck_out_damage": 0
-          }
-        }
-      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
       "map": {
         "rows": [
           [
             "mos_espa"
           ],
           [
-            "podrace"
+            "jawas",
+            "dunes"
           ],
           [
-            "dunes"
+            "probe_signal"
+          ],
+          [
+            "ridge"
           ],
           [
             "parts"
@@ -432,12 +932,19 @@
         ],
         "edges": {
           "mos_espa": [
-            "podrace"
-          ],
-          "podrace": [
+            "jawas",
             "dunes"
           ],
+          "jawas": [
+            "probe_signal"
+          ],
           "dunes": [
+            "probe_signal"
+          ],
+          "probe_signal": [
+            "ridge"
+          ],
+          "ridge": [
             "parts"
           ],
           "parts": [
@@ -445,6 +952,642 @@
           ]
         }
       },
+      "nodes": [
+        {
+          "id": "mos_espa",
+          "title": "Mos Espa Informants",
+          "desc": "Force a trail out of the swoop gang watching the spaceport.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep1_podrace_dune_straight"
+          ],
+          "enemy": {
+            "name": "Mos Espa swoop gang",
+            "base": "HMW_026",
+            "hp": 11,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_210",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "jawas",
+          "title": "The Sandcrawler",
+          "desc": "A Jawa crew found the ship’s trail. Break through their scavenger screen.",
+          "type": "fight",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Jawa scavengers",
+            "base": "HMW_026",
+            "hp": 12,
+            "deck": [
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_205",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "dunes",
+          "title": "Across the Dunes",
+          "desc": "Tusken sentries cut off a shortcut through the canyons.",
+          "type": "fight",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Tusken raiders",
+            "base": "HMW_026",
+            "hp": 12,
+            "deck": [
+              "HMW_224",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_209",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "probe_signal",
+          "title": "A Probe Returns",
+          "desc": "The probe has found the royal starship and two Jedi moving through the dunes.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Send a second probe",
+                "effect": {
+                  "add_cards": [
+                    "LOF_155"
+                  ],
+                  "heal": 5
+                }
+              },
+              {
+                "label": "Prepare for the duel",
+                "effect": {
+                  "add_cards": [
+                    "LOF_140"
+                  ],
+                  "heal": 5
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep1_anakins_podracer"
+          ]
+        },
+        {
+          "id": "ridge",
+          "title": "Dune Ridge Ambush",
+          "desc": "Clear the Jawas and Tusken scouts between Maul and the landing site.",
+          "type": "fight",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Dune Sea defenders",
+            "base": "HMW_026",
+            "hp": 13,
+            "deck": [
+              "HMW_224",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_205",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "parts",
+          "title": "The Hidden Landing Site",
+          "desc": "Maul prepares to intercept the Jedi as the ship powers up.",
+          "type": "rest",
+          "scenes": [
+            "saga_ep4_binary_sunset"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "The Jedi in the Dunes",
+          "desc": "Hold off Qui-Gon and Obi-Wan until the royal ship leaves. Maul must live to report what he found.",
+          "type": "boss",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Qui-Gon and Obi-Wan",
+            "base": "HMW_026",
+            "hp": 36,
+            "deck": [
+              "TWI_241",
+              "TWI_241",
+              "TWI_045",
+              "TWI_047",
+              "TS26_040",
+              "TS26_062",
+              "LOF_094",
+              "LOF_145",
+              "LOF_193",
+              "LOF_096",
+              "SOR_054",
+              "TWI_052",
+              "TWI_099",
+              "TWI_122",
+              "TWI_127",
+              "TWI_171",
+              "HMW_078",
+              "LOF_201",
+              "TWI_059",
+              "TWI_192"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_200",
+                "ready": false,
+                "hp": 7,
+                "power": 2
+              },
+              {
+                "id": "LOF_096",
+                "ready": false,
+                "hp": 6,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 4,
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_155",
+              "ready": true
+            }
+          ],
+          "ending": "The royal starship lifts off. Maul survives and brings news of the Jedi to his master."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Underworld Contact",
+          "desc": "The locals know which ships failed to clear the port.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Fallen Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_137"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Profiteering Hunter",
+                "effect": {
+                  "add_cards": [
+                    "LAW_151"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Swoop Pit",
+          "desc": "A mechanic offers supplies in exchange for safe passage.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Fallen Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_137"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Signal on the Ridge",
+          "desc": "A probe’s signal slips through the dust.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Darth Maul's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_140"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit DRK-1 Probe Droid",
+                "effect": {
+                  "add_cards": [
+                    "LOF_155"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Scavenger Broker",
+          "desc": "A Jawa broker trades recovered equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Darth Maul's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_140"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Sith Preparation",
+          "desc": "Maul has time to prepare before the Jedi reach their ship.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Sith Holocron",
+                "effect": {
+                  "add_cards": [
+                    "LOF_138"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Sith Assassin",
+                "effect": {
+                  "add_cards": [
+                    "SEC_238"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "The Last Approach",
+          "desc": "The dunes provide cover up to the landing site.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Sith Holocron",
+                "effect": {
+                  "add_cards": [
+                    "LOF_138"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "jawas",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "ridge",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
       "next_chapter": "ep1_ch3_battle_naboo"
     },
     {
@@ -452,176 +1595,364 @@
       "episode": 1,
       "number": 3,
       "title": "The Battle of Naboo",
-      "intro": "One deck fights the droid army on the ground and the control ship in space.",
+      "intro": "Retake Theed with the Naboo and Gungan alliance. The palace, the generator complex and orbit are all part of the same fight.",
+      "alignment": "heroism",
+      "player_name": "Naboo and Gungan alliance",
+      "ruleset": "campaign",
+      "board_theme": "saga_ep1_theed_from_above",
       "leader_options": [
-        "LOF_008",
         "LOF_016",
-        "TWI_008"
+        "HMW_005"
       ],
+      "fixed_story_leaders": true,
       "base_sequence": [
         "HMW_025"
       ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
       "starting_deck": [
-        "LOF_200",
-        "LOF_096",
-        "SEC_101",
-        "SEC_120",
+        "HMW_084",
+        "HMW_084",
         "LOF_247",
-        "TWI_202",
-        "HMW_077",
-        "SEC_111",
+        "LOF_247",
         "HMW_226",
-        "LOF_190",
-        "LAW_088",
-        "SEC_110",
-        "SOR_059",
-        "TWI_174",
-        "JTL_075",
-        "LOF_261",
-        "LOF_201",
-        "SHD_070",
+        "HMW_077",
+        "TWI_202",
+        "TWI_059",
+        "SEC_120",
         "LOF_192",
         "LOF_192",
+        "HMW_086",
+        "HMW_086",
         "SEC_099",
         "HMW_079",
-        "LOF_197",
         "JTL_197",
-        "JTL_123"
+        "TWI_099",
+        "TWI_122",
+        "TWI_127",
+        "LOF_053"
       ],
       "reward_pool": [
         "LOF_192",
-        "SEC_099",
-        "HMW_226",
-        "SEC_120",
-        "HMW_260",
+        "HMW_086",
         "LOF_096",
-        "LOF_197",
-        "JTL_197"
+        "HMW_226",
+        "HMW_084",
+        "LOF_247",
+        "SEC_099",
+        "SEC_120",
+        "LOF_201",
+        "TWI_099",
+        "TWI_122"
       ],
+      "unlocks_on_clear": [
+        "LOF_016",
+        "HMW_005",
+        "LOF_192",
+        "HMW_086"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
       "arenas": [
         "ground",
         "space"
       ],
-      "ruleset": "campaign",
-      "alignment": "heroism",
-      "base_hp_override": 30,
-      "unlocks_on_clear": [
-        "LOF_008",
-        "LOF_016",
-        "TWI_008"
-      ],
-      "board_theme": "forest",
-      "player_extra_resources": 1,
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "grasslands"
+          ],
+          [
+            "squadrons"
+          ],
+          [
+            "palace",
+            "courtyard"
+          ],
+          [
+            "hangar"
+          ],
+          [
+            "rally"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "grasslands": [
+            "squadrons"
+          ],
+          "squadrons": [
+            "palace",
+            "courtyard"
+          ],
+          "palace": [
+            "hangar"
+          ],
+          "courtyard": [
+            "hangar"
+          ],
+          "hangar": [
+            "rally"
+          ],
+          "rally": [
+            "boss"
+          ]
+        }
+      },
       "nodes": [
         {
           "id": "grasslands",
           "title": "Gungan Defense",
-          "desc": "The Gungans draw the droid army into the open.",
+          "desc": "Hold the plains while the Naboo strike team reaches the city.",
           "type": "fight",
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
           "enemy": {
-            "name": "Trade Federation Army",
-            "hp": 16,
+            "name": "Federation landing force",
+            "base": "TWI_022",
+            "hp": 11,
             "deck": [
+              "TWI_218",
+              "TWI_218",
               "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "SEC_122",
-              "LOF_233",
               "TWI_229",
-              "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "SEC_122",
-              "LOF_233"
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
             ],
             "preplaced": []
           },
           "objective": {
             "type": "standard"
-          }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "HMW_084",
+              "ready": true
+            }
+          ]
         },
         {
           "id": "squadrons",
-          "type": "event",
           "title": "Naboo Reinforcements",
-          "desc": "Reinforce the palace assault or launch another squadron.",
+          "desc": "The defenders can reinforce the palace or commit early starfighters.",
+          "type": "event",
           "event": {
             "choices": [
               {
-                "label": "Rally Gungans and palace guards",
+                "label": "Equip the palace guard",
                 "effect": {
                   "add_cards": [
-                    "HMW_226",
-                    "LOF_247",
-                    "SEC_120"
-                  ]
+                    "SEC_120",
+                    "HMW_084"
+                  ],
+                  "heal": 4
                 }
               },
               {
-                "label": "Launch N-1 fighters",
+                "label": "Ready the N-1 squadron",
                 "effect": {
                   "add_cards": [
                     "LOF_192",
-                    "SEC_099",
-                    "LOF_197"
-                  ]
+                    "HMW_086"
+                  ],
+                  "heal": 4
                 }
               }
             ]
-          }
+          },
+          "scenes": [
+            "saga_ep1_naboo_n1_squadron"
+          ]
         },
         {
           "id": "palace",
           "title": "Retake Theed",
-          "desc": "The Queen's party breaks through while the N-1 squadrons screen the city.",
+          "desc": "Push past the droids guarding the palace corridors.",
           "type": "fight",
+          "scenes": [
+            "saga_ep1_theed_from_above"
+          ],
           "enemy": {
-            "name": "Theed Occupation",
-            "hp": 17,
+            "name": "Palace security droids",
+            "base": "HMW_025",
+            "hp": 12,
             "deck": [
+              "TWI_218",
               "TWI_229",
               "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "LOF_233",
-              "SOR_132",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
               "TWI_229",
               "TWI_230",
-              "TWI_235",
-              "SEC_239",
-              "TWI_174",
-              "LOF_233",
-              "SOR_132"
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
             ],
-            "preplaced": []
+            "preplaced": [
+              {
+                "id": "TWI_229",
+                "ready": false
+              }
+            ]
           },
           "objective": {
             "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
           }
         },
         {
-          "id": "rally",
-          "type": "rest",
-          "title": "Palace Rally Point",
-          "desc": "Prepare the ground and space forces for the joint assault.",
-          "shop": true,
-          "offers": [
+          "id": "courtyard",
+          "title": "The Service Courtyard",
+          "desc": "Take the route through the service courtyard and dislodge its droid patrol.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep1_theed_from_above"
+          ],
+          "enemy": {
+            "name": "Federation courtyard patrol",
+            "base": "HMW_025",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_081",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "hangar",
+          "title": "Theed Hangar",
+          "desc": "Secure the launch hangar as the last droid fighters scramble.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep1_naboo_n1_squadron"
+          ],
+          "enemy": {
+            "name": "Federation fighters",
+            "base": "HMW_025",
+            "hp": 13,
+            "deck": [
+              "TWI_228",
+              "TWI_228",
+              "TWI_160",
+              "TWI_160",
+              "TWI_060",
+              "TWI_228",
+              "TWI_160",
+              "TWI_060",
+              "TWI_218",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_228",
+                "ready": false
+              },
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground",
+            "space"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
             {
-              "id": "repair",
-              "label": "Repair up to 8 base damage",
-              "cost": 20,
-              "amount": 8
-            },
-            {
-              "id": "experience",
-              "label": "Give a unit Experience",
-              "cost": 20
+              "id": "HMW_086",
+              "ready": true
             }
           ]
+        },
+        {
+          "id": "rally",
+          "title": "Palace Rally Point",
+          "desc": "The last sortie is ready. Regroup before Maul and the control ship can cut off the counterattack.",
+          "type": "rest",
+          "scenes": [
+            "saga_ep1_theed_generator_complex"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
         },
         {
           "id": "boss",
@@ -652,12 +1983,14 @@
               {
                 "id": "TWI_135",
                 "ready": false,
-                "hp": 7
+                "hp": 7,
+                "power": 3
               },
               {
                 "id": "SEC_122",
                 "ready": false,
-                "hp": 8
+                "hp": 8,
+                "power": 3
               }
             ]
           },
@@ -676,7 +2009,8 @@
           "player_preplaced": [
             {
               "id": "LOF_200",
-              "ready": false
+              "ready": false,
+              "unless_leader": "LOF_016"
             },
             {
               "id": "LOF_192",
@@ -686,6 +2020,11 @@
               "id": "SEC_099",
               "ready": false,
               "shield": true
+            },
+            {
+              "id": "LOF_096",
+              "ready": false,
+              "unless_leader": "LOF_016"
             }
           ],
           "deploy_from_deck": [
@@ -696,42 +2035,340 @@
           "battle_rules": {
             "deck_out_damage": 0
           },
-          "player_extra_resources": 2
+          "player_extra_resources": 2,
+          "scenes": [
+            "saga_ep1_duel_with_maul"
+          ],
+          "arena_names": {
+            "ground": "Theed Generator Complex",
+            "space": "Naboo Orbit"
+          },
+          "ending": "Obi-Wan ends the duel as the N-1 attack brings down the Vuutun Palaa. The Federation’s droid army shuts down."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Gungan Shield Line",
+          "desc": "Gungan reinforcements hold the edge of the capital.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Squad Support",
+                "effect": {
+                  "add_cards": [
+                    "TWI_122"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Gunga City Guard",
+                "effect": {
+                  "add_cards": [
+                    "HMW_084"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Palace Supplies",
+          "desc": "A loyal guard opens a palace supply room.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Squad Support",
+                "effect": {
+                  "add_cards": [
+                    "TWI_122"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Naboo Pilots",
+          "desc": "The pilots can escort the next group into orbit.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit N-1 Starfighter",
+                "effect": {
+                  "add_cards": [
+                    "LOF_192"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Hangar Tool Chest",
+          "desc": "The hangar crew has salvaged parts.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Advice from the Jedi",
+          "desc": "The Jedi prepare for their confrontation with Maul.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Qui-Gon Jinn's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_201"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit N-1 Patroller",
+                "effect": {
+                  "add_cards": [
+                    "HMW_086"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Royal Flight Plan",
+          "desc": "The control ship’s position is confirmed.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Qui-Gon Jinn's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_201"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
         }
       ],
-      "map": {
-        "rows": [
-          [
-            "grasslands"
-          ],
-          [
-            "squadrons"
-          ],
-          [
-            "palace"
-          ],
-          [
-            "rally"
-          ],
-          [
-            "boss"
+      "choice_slots": [
+        {
+          "before": "squadrons",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
           ]
-        ],
-        "edges": {
-          "grasslands": [
-            "squadrons"
-          ],
-          "squadrons": [
-            "palace"
-          ],
-          "palace": [
-            "rally"
-          ],
-          "rally": [
-            "boss"
+        },
+        {
+          "before": "hangar",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
           ]
         }
-      }
+      ]
     }
   ]
 }

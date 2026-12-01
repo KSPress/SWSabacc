@@ -51,7 +51,7 @@ static func of(c: CardInst) -> Dictionary:
 	var ov: Dictionary = _overrides.get(c.id, {})
 	if "creature" in traits:
 		style = "claw"
-	elif c.zone == "space" or data.get("arena") == "space" or (_any(traits, SPACE_TRAITS) and data.get("arena") != "ground"):
+	elif (c.zone == "space" and not c.flags.get("ground_duel", false)) or data.get("arena") == "space" or (_any(traits, SPACE_TRAITS) and data.get("arena") != "ground"):
 		style = "ship"
 	elif "vehicle" in traits:
 		style = "heavy"

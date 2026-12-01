@@ -53,7 +53,8 @@ func _apply_theme() -> void:
 	_datapad.visible = _spec["kind"] == "datapad"
 	_planet = _orbit_planet if _spec["kind"] == "space" else null
 	_photo = Cosmetics.background_texture(_spec.get("art", "")) if _spec["kind"] == "planet" else null
-	SagaScenes.set_film_photo(_film, _photo, _spec.get("film", false))
+	SagaScenes.set_film_photo(_film, _photo, _spec.get("film", false),
+		_spec.get("crop_focus_y", -1.0), _spec.get("motion", ""))
 	queue_redraw()
 
 

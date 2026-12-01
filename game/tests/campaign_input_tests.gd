@@ -4,6 +4,13 @@ extends "res://tests/interaction_tests.gd"
 
 func _run() -> void:
 	Save.data = Save.default_data()
+	if only == "saga-campaigns":
+		await _test_saga_menu_and_completion()
+		print("SAGA INPUT: %d checks, %d failed" % [checks, failures])
+		if failures:
+			get_tree().quit(1)
+			await get_tree().process_frame
+		return
 	await _size(570, 1280)
 	var pack_id := Progression.grant("Input test", "pack-input-test")
 	Progression.tear(pack_id)
@@ -528,3 +535,39 @@ func _finish_setup(screen: Control) -> void:
 		if screen.m.phase == "action" and screen.m.pending.is_empty() and not screen.busy:
 			break
 	check(screen.m.phase == "action" and not screen.busy, "Battle setup reaches the action phase")
+
+
+
+func _test_saga_menu_and_completion() -> void:
+	await _go("episodes")
+	var episodes := get_tree().current_scene
+	for number in range(6):
+		var tile: Button = episodes._grid.get_child(number)
+		check(not tile.disabled, "Episode %d is selectable" % (number + 1))
+	await _click(episodes._grid.get_child(1))
+	check(_button(episodes, "Chapter 1 · The Assassin’s Trail") != null, "Episode II lists its first chapter")
+	var chapter_three := _button(episodes, "Chapter 3 · The Battle of Geonosis")
+	check(chapter_three != null and chapter_three.disabled, "The Geonosis chapter is gated by the earlier chapters")
+	var chapter := CardDB.chapter("ep3_ch3_mustafar")
+	var leader: String = chapter["leader_options"][0]
+	var run := CampaignRun.start(chapter, leader, 71)
+	var routed := CampaignRun.route(chapter, run)
+	var rows: Array = routed["map"]["rows"]
+	run["current"] = rows[rows.size() - 2][0]
+	Save.set_run(run)
+	var finale := CampaignRun.node_by_id(routed, "boss")
+	var battle := Match.new()
+	battle.setup(CardDB.lib, CampaignRun.match_config(run, routed, finale, CampaignFlow.treasures_for(chapter)))
+	battle.round_num = int(finale["objective"]["params"]["rounds"])
+	battle.objective.on_round_end(battle)
+	var result := CampaignFlow.on_match_end({"chapter_id": chapter["id"], "node_id": finale["id"],
+		"run_id": run["reward_id"]}, battle)
+	check(result.get("story_defeat", false) and Save.is_cleared(chapter["id"]),
+		"The Mustafar story defeat clears and saves the chapter")
+	var pack_id: String = result.get("pack", "")
+	var packs := Progression.packs().filter(func(pack): return pack["id"] == pack_id)
+	check(packs.size() == 1 and packs[0]["cards"].all(func(card): return card in chapter["reward_pool"]),
+		"The chapter earns an official-card booster drawn from its theme")
+	await _go("reward", result)
+	var rewards := get_tree().current_scene
+	check(_button(rewards, "Campaign pack earned") != null, "The story completion screen links to the earned pack")

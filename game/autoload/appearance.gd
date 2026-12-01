@@ -13,6 +13,7 @@ const PRESETS := {
 	"planet_coruscant": {"name": "Planet · Coruscant", "kind": "planet", "art": "coruscant", "accent": Color("a6baff"), "base": Color("080d19")},
 	"planet_deathstar": {"name": "Planet · Death Star", "kind": "planet", "art": "deathstar", "accent": Color("a3d8bb"), "base": Color("080e0e")},
 	"planet_kamino": {"name": "Planet · Kamino", "kind": "planet", "art": "planets/kamino", "accent": Color("a5d6f4"), "base": Color("0b1724")},
+	"planet_mustafar": {"name": "Planet · Mustafar", "kind": "planet", "art": "planets/mustafar", "accent": Color("ff8764"), "base": Color("1c0907")},
 	"planet_geonosis": {"name": "Planet · Geonosis", "kind": "planet", "art": "planets/geonosis", "accent": Color("e8ae83"), "base": Color("1e130d")},
 	"planet_kuat_ring": {"name": "Planet · Kuat", "kind": "planet", "art": "planets/kuat_ring", "accent": Color("afc2d4"), "base": Color("0e151b")},
 	"planet_nar_shaddaa": {"name": "Planet · Nar Shaddaa", "kind": "planet", "art": "planets/nar_shaddaa", "accent": Color("bda4e1"), "base": Color("170e20")},
@@ -32,8 +33,10 @@ var conquest_faction := -1
 func preset(location := "") -> Dictionary:
 	var scene: String = location if not location.is_empty() else Cosmetics.background()
 	if SagaScenes.catalog().has(scene):
-		return {"name": SagaScenes.catalog()[scene]["name"], "kind": "planet", "art": scene, "film": true,
-			"accent": Color("9fdcff"), "base": Color("08111c")}
+		var entry: Dictionary = SagaScenes.catalog()[scene]
+		return {"name": entry["name"], "kind": "planet", "art": scene, "film": true,
+			"accent": Color("9fdcff"), "base": Color("08111c"), "crop_focus_y": entry.get("crop_focus_y", -1.0),
+			"motion": entry.get("motion", "")}
 	if not location.is_empty():
 		return PRESETS.get("planet_" + location, PRESETS["space_deep"])
 	var background := scene

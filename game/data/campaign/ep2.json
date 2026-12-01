@@ -1,0 +1,2581 @@
+{
+  "episode": 2,
+  "roman": "II",
+  "title": "Attack of the Clones",
+  "crawl": "An assassination attempt pulls the Jedi into a conspiracy that reaches from Coruscant to the secret army on Kamino.",
+  "alignment": "heroism",
+  "treasures": {
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
+      }
+    }
+  },
+  "chapters": [
+    {
+      "id": "ep2_ch1_kamino",
+      "episode": 2,
+      "number": 1,
+      "title": "The Assassin’s Trail",
+      "intro": "Protect Padmé on Coruscant, trace the assassin through the lower levels, then follow the trail to Kamino.",
+      "alignment": "heroism",
+      "player_name": "Jedi investigation",
+      "ruleset": "campaign",
+      "board_theme": "saga_ep2_coruscant_at_night",
+      "leader_options": [
+        "TWI_003"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "LOF_023"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "SEC_201",
+        "TWI_192",
+        "TWI_192",
+        "LOF_190",
+        "TWI_059",
+        "HMW_084",
+        "LOF_094",
+        "LOF_145",
+        "TS26_062",
+        "TWI_193",
+        "SOR_054",
+        "SOR_054",
+        "LOF_053",
+        "LOF_053",
+        "LOF_261",
+        "TWI_122",
+        "TWI_127",
+        "TWI_099",
+        "TWI_052",
+        "LOF_176"
+      ],
+      "reward_pool": [
+        "TWI_052",
+        "TS26_040",
+        "SEC_205",
+        "SOR_054",
+        "TWI_192",
+        "TWI_193",
+        "TWI_241",
+        "TWI_045",
+        "TWI_048",
+        "TWI_127",
+        "TWI_171",
+        "LOF_094"
+      ],
+      "unlocks_on_clear": [
+        "TWI_003",
+        "TWI_052",
+        "TS26_040"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "kouhun"
+          ],
+          [
+            "speeders",
+            "underlevels"
+          ],
+          [
+            "zam"
+          ],
+          [
+            "kamino_arrival"
+          ],
+          [
+            "sparring",
+            "clone_briefing"
+          ],
+          [
+            "landing_rest"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "kouhun": [
+            "speeders",
+            "underlevels"
+          ],
+          "speeders": [
+            "zam"
+          ],
+          "underlevels": [
+            "zam"
+          ],
+          "zam": [
+            "kamino_arrival"
+          ],
+          "kamino_arrival": [
+            "sparring",
+            "clone_briefing"
+          ],
+          "sparring": [
+            "landing_rest"
+          ],
+          "clone_briefing": [
+            "landing_rest"
+          ],
+          "landing_rest": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "kouhun",
+          "title": "Assassin in the Apartment",
+          "desc": "Zam sends deadly kouhuns into Padmé’s apartment. Keep her alive for three rounds.",
+          "type": "objective",
+          "scenes": [
+            "saga_ep2_coruscant_at_night"
+          ],
+          "enemy": {
+            "name": "Zam’s assassination attempt",
+            "base": "LOF_023",
+            "hp": 22,
+            "deck": [
+              "TS26_033",
+              "TS26_033",
+              "TS26_033",
+              "TS26_033",
+              "LOF_162",
+              "LAW_107",
+              "LOF_162",
+              "HMW_182",
+              "LAW_107",
+              "LAW_107"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_182",
+                "hp": 3,
+                "power": 1,
+                "ready": false
+              },
+              {
+                "id": "LOF_162",
+                "hp": 3,
+                "power": 1,
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "defend_unit",
+            "params": {
+              "rounds": 3,
+              "objective_only": true,
+              "protect_unit": "TWI_192",
+              "protect_hp": 12,
+              "name": "Padmé"
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_190",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "speeders",
+          "title": "Speeder Chase",
+          "desc": "Follow the assassin across Coruscant’s traffic lanes and through her hired protection.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep2_coruscant_at_night"
+          ],
+          "enemy": {
+            "name": "Coruscant getaway crew",
+            "base": "LOF_023",
+            "hp": 11,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_210",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "underlevels",
+          "title": "The Underlevels",
+          "desc": "Take the ground route and force a witness out of the underworld.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep2_coruscant_underlevels"
+          ],
+          "enemy": {
+            "name": "Underworld enforcers",
+            "base": "LOF_023",
+            "hp": 11,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138"
+            ],
+            "preplaced": [
+              {
+                "id": "JTL_216",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "zam",
+          "title": "The Assassin in the Crowd",
+          "desc": "Keep searching until Zam Wesell emerges from the crowd. Defeat her to recover the clue that leads off-world.",
+          "type": "objective",
+          "scenes": [
+            "saga_ep2_coruscant_underlevels"
+          ],
+          "enemy": {
+            "name": "Zam and her protectors",
+            "base": "LOF_023",
+            "hp": 30,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "SEC_029"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "hunt",
+            "params": {
+              "target": "SEC_029",
+              "target_name": "Zam Wesell",
+              "objective_only": true,
+              "defeat_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "remove_cards": [
+              "SEC_201",
+              "LOF_190"
+            ],
+            "heal": 4,
+            "message": "Anakin leaves to protect Padmé. Obi-Wan follows the assassin’s trail to Kamino."
+          }
+        },
+        {
+          "id": "kamino_arrival",
+          "title": "Kamino in the Archives",
+          "desc": "The dart points to Kamino. Anakin stays with Padmé while Obi-Wan follows the lead alone.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Visit the clone barracks",
+                "effect": {
+                  "add_cards": [
+                    "TWI_241",
+                    "SEC_205"
+                  ]
+                }
+              },
+              {
+                "label": "Follow the landing records",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040",
+                    "TWI_048"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep2_kamino_approach"
+          ]
+        },
+        {
+          "id": "sparring",
+          "title": "A Clone Sparring Match",
+          "desc": "Test the training of the Kamino clones before pursuing their template.",
+          "type": "fight",
+          "scenes": [
+            "kamino"
+          ],
+          "enemy": {
+            "name": "Kamino training squad",
+            "base": "TWI_024",
+            "hp": 12,
+            "deck": [
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_241",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "clone_briefing",
+          "title": "The Clone Template",
+          "desc": "The Kaminoans explain the clone army and where Jango’s ship is berthed.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Inspect the training records",
+                "effect": {
+                  "add_cards": [
+                    "TWI_241"
+                  ],
+                  "heal": 4
+                }
+              },
+              {
+                "label": "Go to the landing platform",
+                "effect": {
+                  "add_cards": [
+                    "TWI_052"
+                  ],
+                  "heal": 4
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "kamino"
+          ]
+        },
+        {
+          "id": "landing_rest",
+          "title": "Tipoca City Landing Deck",
+          "desc": "Rain sweeps over the landing pad. Prepare for Jango’s escape.",
+          "type": "rest",
+          "scenes": [
+            "saga_ep2_tipoca_city_in_the_rain"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "Jango Fett on Kamino",
+          "desc": "Defeat the bounty hunter before Slave I can make its getaway.",
+          "type": "boss",
+          "scenes": [
+            "saga_ep2_tipoca_city_in_the_rain"
+          ],
+          "enemy": {
+            "name": "Jango Fett",
+            "base": "TWI_024",
+            "hp": 12,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138"
+            ],
+            "preplaced": [
+              {
+                "id": "SEC_134",
+                "ready": false,
+                "hp": 3,
+                "power": 2
+              }
+            ],
+            "leader": "TWI_016"
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            }
+          ],
+          "ending": "Jango escapes the platform with Boba. Obi-Wan tracks their ship to Geonosis."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Apartment Security",
+          "desc": "A guard opens the emergency supplies.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Royal Guard Attaché",
+                "effect": {
+                  "add_cards": [
+                    "TWI_059"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "A Patrol Vehicle",
+          "desc": "A patrol officer offers a safer way through traffic.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "A Club Informant",
+          "desc": "A witness saw a familiar shape-shifter go inside.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Hello There",
+                "effect": {
+                  "add_cards": [
+                    "TWI_052"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Obi-Wan Kenobi",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Traffic Control",
+          "desc": "The last speeder movements narrow the search.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Hello There",
+                "effect": {
+                  "add_cards": [
+                    "TWI_052"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Tipoca Records",
+          "desc": "The records room contains clone training supplies.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Phase I Clone Trooper",
+                "effect": {
+                  "add_cards": [
+                    "TWI_241"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "kamino"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Storm Shelter",
+          "desc": "The rain offers cover before the landing platform duel.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "kamino"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "speeders",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "zam",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
+      "next_chapter": "ep2_ch2_anakin"
+    },
+    {
+      "id": "ep2_ch2_anakin",
+      "episode": 2,
+      "number": 2,
+      "title": "Anakin’s Choice",
+      "intro": "Keep Padmé safe on Naboo, then follow Anakin’s search for Shmi to Tatooine. Equipment and difficult choices shape his deck.",
+      "alignment": "heroism",
+      "player_name": "Anakin and Padmé",
+      "ruleset": "campaign",
+      "board_theme": "saga_ep2_tipoca_city_in_the_rain",
+      "leader_options": [
+        "TS26_002"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "HMW_025"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "SEC_201",
+        "TWI_192",
+        "TWI_192",
+        "LOF_190",
+        "TWI_059",
+        "HMW_084",
+        "LOF_094",
+        "LOF_145",
+        "TS26_062",
+        "TWI_193",
+        "SOR_054",
+        "SOR_054",
+        "LOF_053",
+        "LOF_053",
+        "LOF_261",
+        "TWI_122",
+        "TWI_127",
+        "TWI_099",
+        "TWI_052",
+        "LOF_176"
+      ],
+      "reward_pool": [
+        "SOR_054",
+        "LOF_053",
+        "LOF_261",
+        "LOF_201",
+        "TWI_122",
+        "TWI_127",
+        "LOF_176",
+        "TWI_192",
+        "HMW_084",
+        "LOF_145",
+        "TWI_193"
+      ],
+      "unlocks_on_clear": [
+        "TS26_002",
+        "SOR_054",
+        "LOF_053"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "lake"
+          ],
+          [
+            "meadow",
+            "retreat"
+          ],
+          [
+            "dream"
+          ],
+          [
+            "jawas"
+          ],
+          [
+            "homestead"
+          ],
+          [
+            "rest"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "lake": [
+            "meadow",
+            "retreat"
+          ],
+          "meadow": [
+            "dream"
+          ],
+          "retreat": [
+            "dream"
+          ],
+          "dream": [
+            "jawas"
+          ],
+          "jawas": [
+            "homestead"
+          ],
+          "homestead": [
+            "rest"
+          ],
+          "rest": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "lake",
+          "title": "A Retreat on Naboo",
+          "desc": "Protect Padmé’s landing party from predators in the shallows.",
+          "type": "fight",
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "enemy": {
+            "name": "Lakeside creatures",
+            "base": "HMW_025",
+            "hp": 11,
+            "deck": [
+              "HMW_090",
+              "HMW_094",
+              "LOF_114",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_114",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_192",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "meadow",
+          "title": "Wildlife on the Lakeshore",
+          "desc": "A second group of predators crosses the route to the lake house.",
+          "type": "fight",
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "enemy": {
+            "name": "Lakeshore beasts",
+            "base": "HMW_025",
+            "hp": 12,
+            "deck": [
+              "HMW_090",
+              "HMW_094",
+              "LOF_114",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114",
+              "HMW_090",
+              "LOF_114",
+              "HMW_094",
+              "LOF_114"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_090",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "retreat",
+          "title": "The Lake House",
+          "desc": "There is time to recover in private and ready a new piece of equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Tune the lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ],
+                  "heal": 4
+                }
+              },
+              {
+                "label": "Take the spare equipment",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ],
+                  "heal": 4
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ]
+        },
+        {
+          "id": "dream",
+          "title": "Dreams of Shmi",
+          "desc": "Anakin decides to leave Naboo. Padmé agrees to go with him to Tatooine.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Take a lightsaber kit",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054",
+                    "LOF_053"
+                  ],
+                  "heal": 6
+                }
+              },
+              {
+                "label": "Take field supplies",
+                "effect": {
+                  "add_cards": [
+                    "TWI_122",
+                    "TWI_127"
+                  ],
+                  "heal": 6
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ]
+        },
+        {
+          "id": "jawas",
+          "title": "Jawas at the Parts Yard",
+          "desc": "Break through the scavenger standoff to learn where the Lars family lives.",
+          "type": "fight",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Jawa scavengers",
+            "base": "HMW_026",
+            "hp": 12,
+            "deck": [
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238",
+              "SOR_205",
+              "HMW_222",
+              "HMW_268",
+              "LAW_238"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_268",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "homestead",
+          "title": "The Lars Homestead",
+          "desc": "Cliegg tells Anakin the Tuskens took Shmi. Decide what to carry to their camp.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Fit the heavier blade",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Pack a second weapon",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ]
+        },
+        {
+          "id": "rest",
+          "title": "Beyond the Homestead",
+          "desc": "Anakin tracks the raiders while Padmé waits at the homestead.",
+          "type": "rest",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "The Tusken Camp",
+          "desc": "Anakin finds Shmi too late. His grief turns to an attack on the village.",
+          "type": "boss",
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "enemy": {
+            "name": "Tusken camp",
+            "base": "HMW_026",
+            "hp": 28,
+            "deck": [
+              "HMW_224",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181",
+              "HMW_240",
+              "HMW_224",
+              "LOF_209",
+              "HMW_181"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_224",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              },
+              {
+                "id": "LOF_209",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              },
+              {
+                "id": "HMW_181",
+                "ready": false,
+                "hp": 5,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "HMW_224",
+                "LOF_209",
+                "HMW_181"
+              ],
+              "text": "Defeat the marked Tusken defenders.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_094",
+              "ready": true
+            }
+          ],
+          "ending": "The camp falls. Anakin returns to Padmé and admits what happened before they leave to find Obi-Wan."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Royal Armory",
+          "desc": "The guard offers a choice of equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Gunga City Guard",
+                "effect": {
+                  "add_cards": [
+                    "HMW_084"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Lakeside Workshop",
+          "desc": "A working forge makes field repairs possible.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_naboo_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Jawa Parts Bin",
+          "desc": "A familiar insignia turns up on a box of repairs.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Royal Guard Attaché",
+                "effect": {
+                  "add_cards": [
+                    "TWI_059"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Tatooine Outfitters",
+          "desc": "A merchant offers simple desert supplies.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "A Final Search",
+          "desc": "Tracks in the sand lead toward the camp.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Jedi Consular",
+                "effect": {
+                  "add_cards": [
+                    "LOF_094"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Taking Stock",
+          "desc": "The last ridge offers time to prepare.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "meadow",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "jawas",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
+      "next_chapter": "ep2_ch3_geonosis"
+    },
+    {
+      "id": "ep2_ch3_geonosis",
+      "episode": 2,
+      "number": 3,
+      "title": "The Battle of Geonosis",
+      "intro": "Padmé and Anakin search the droid factories for Obi-Wan. Survive the arena, rally the Republic army, and stop Dooku’s escape.",
+      "alignment": "heroism",
+      "player_name": "Republic rescue expedition",
+      "ruleset": "campaign",
+      "board_theme": "geonosis",
+      "leader_options": [
+        "TWI_008",
+        "TS26_002"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "TWI_028"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "SEC_201",
+        "TWI_192",
+        "TWI_192",
+        "LOF_190",
+        "TWI_059",
+        "HMW_084",
+        "LOF_094",
+        "LOF_145",
+        "TS26_062",
+        "TWI_193",
+        "SOR_054",
+        "SOR_054",
+        "LOF_053",
+        "LOF_053",
+        "LOF_261",
+        "TWI_122",
+        "TWI_127",
+        "TWI_099",
+        "TWI_052",
+        "LOF_176"
+      ],
+      "reward_pool": [
+        "TWI_241",
+        "TWI_045",
+        "TWI_141",
+        "TS26_014",
+        "TS26_040",
+        "TWI_109",
+        "LOF_094",
+        "LOF_145",
+        "TWI_171",
+        "TWI_052",
+        "LOF_102",
+        "TWI_152"
+      ],
+      "unlocks_on_clear": [
+        "TWI_008",
+        "TS26_002",
+        "TWI_241",
+        "TWI_045"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground",
+        "space"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "foundry"
+          ],
+          [
+            "picadors",
+            "mercenaries"
+          ],
+          [
+            "petranaki"
+          ],
+          [
+            "republic_arrives"
+          ],
+          [
+            "counterattack"
+          ],
+          [
+            "rally"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "foundry": [
+            "picadors",
+            "mercenaries"
+          ],
+          "picadors": [
+            "petranaki"
+          ],
+          "mercenaries": [
+            "petranaki"
+          ],
+          "petranaki": [
+            "republic_arrives"
+          ],
+          "republic_arrives": [
+            "counterattack"
+          ],
+          "counterattack": [
+            "rally"
+          ],
+          "rally": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "foundry",
+          "title": "The Geonosis Foundry",
+          "desc": "Fight through the assembly line as it manufactures the droids guarding Obi-Wan.",
+          "type": "fight",
+          "scenes": [
+            "geonosis"
+          ],
+          "enemy": {
+            "name": "Separatist foundry",
+            "base": "TWI_022",
+            "hp": 11,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_192",
+              "ready": true,
+              "unless_leader": "TWI_008"
+            }
+          ]
+        },
+        {
+          "id": "picadors",
+          "title": "Geonosian Watch",
+          "desc": "Geonosian guards close off the way to the execution arena.",
+          "type": "fight",
+          "scenes": [
+            "geonosis"
+          ],
+          "enemy": {
+            "name": "Geonosian guards",
+            "base": "TWI_028",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237",
+              "HMW_199",
+              "HMW_199",
+              "TWI_080"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_199",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "mercenaries",
+          "title": "Bounty Hunter Gate",
+          "desc": "Jango’s hired guards control an alternate route to the arena.",
+          "type": "fight",
+          "scenes": [
+            "geonosis"
+          ],
+          "enemy": {
+            "name": "Separatist mercenaries",
+            "base": "TWI_028",
+            "hp": 12,
+            "deck": [
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138",
+              "LAW_250",
+              "SHD_117",
+              "JTL_216",
+              "LAW_151",
+              "SEC_134",
+              "SOR_210",
+              "LAW_107",
+              "SHD_138"
+            ],
+            "preplaced": [
+              {
+                "id": "LAW_250",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "petranaki",
+          "title": "Petranaki Arena",
+          "desc": "Defeat the Reek, Nexu and Acklay before the executions are carried out.",
+          "type": "objective",
+          "scenes": [
+            "geonosis"
+          ],
+          "enemy": {
+            "name": "Geonosian execution beasts",
+            "base": "TWI_028",
+            "hp": 35,
+            "deck": [
+              "HMW_199",
+              "HMW_199",
+              "TWI_080",
+              "HMW_199",
+              "HMW_199",
+              "TWI_080",
+              "HMW_199",
+              "TWI_080"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_135",
+                "ready": false,
+                "hp": 5,
+                "power": 2
+              },
+              {
+                "id": "HMW_182",
+                "ready": false,
+                "hp": 5,
+                "power": 2
+              },
+              {
+                "id": "HMW_156",
+                "ready": false,
+                "hp": 6,
+                "power": 3
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "HMW_135",
+                "HMW_182",
+                "HMW_156"
+              ],
+              "text": "Defeat the Reek, Nexu and Acklay.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 3,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            },
+            {
+              "id": "SEC_201",
+              "ready": true,
+              "unless_leader": "TS26_002"
+            },
+            {
+              "id": "TWI_192",
+              "ready": true,
+              "unless_leader": "TWI_008"
+            }
+          ],
+          "on_clear": {
+            "add_cards": [
+              "TWI_241",
+              "TWI_241",
+              "TWI_045",
+              "TWI_141",
+              "TWI_109",
+              "TS26_040",
+              "TS26_014",
+              "LOF_094",
+              "LOF_145",
+              "TWI_152"
+            ],
+            "heal": 8,
+            "message": "The Grand Army arrives. Clone and Jedi reinforcements join your deck."
+          }
+        },
+        {
+          "id": "republic_arrives",
+          "title": "The Republic Arrives",
+          "desc": "The clones join the rescue. Choose the reinforcements that lead the counterattack.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Move up the clone line",
+                "effect": {
+                  "add_cards": [
+                    "TWI_241",
+                    "TWI_045"
+                  ]
+                }
+              },
+              {
+                "label": "Bring up the Jedi reserve",
+                "effect": {
+                  "add_cards": [
+                    "LOF_145",
+                    "TS26_055"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep2_geonosis_clone_assault"
+          ]
+        },
+        {
+          "id": "counterattack",
+          "title": "The Battle of Geonosis",
+          "desc": "Clones and Jedi push through the Separatist defense line.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep2_geonosis_droid_battle"
+          ],
+          "enemy": {
+            "name": "Separatist defense line",
+            "base": "TWI_022",
+            "hp": 15,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_230",
+                "ready": false,
+                "hp": 4
+              },
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_241",
+              "ready": true
+            },
+            {
+              "id": "TWI_045",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "rally",
+          "title": "The Hangar Approach",
+          "desc": "The clone line holds while the Jedi pursue Dooku to his hangar.",
+          "type": "rest",
+          "scenes": [
+            "geonosis"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "Dooku’s Hangar",
+          "desc": "Obi-Wan, Anakin and Yoda face Dooku while clones and droids fight on the other ground front.",
+          "type": "boss",
+          "scenes": [
+            "saga_ep2_geonosis_clone_assault"
+          ],
+          "enemy": {
+            "name": "Count Dooku and the Separatists",
+            "base": "TWI_022",
+            "hp": 35,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_211",
+                "ready": false,
+                "hp": 11,
+                "power": 3
+              },
+              {
+                "id": "TWI_T01",
+                "ready": false
+              },
+              {
+                "id": "TWI_230",
+                "ready": false,
+                "power": 3
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "LOF_211"
+              ],
+              "text": "Defeat Count Dooku in the hangar.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground",
+            "space"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            },
+            {
+              "id": "LOF_190",
+              "ready": true,
+              "hp": 5,
+              "unless_leader": "TS26_002"
+            },
+            {
+              "id": "TS26_014",
+              "ready": true
+            },
+            {
+              "id": "TWI_241",
+              "ready": true
+            }
+          ],
+          "ground_duel": true,
+          "linked_duel_cards": [
+            "LOF_211",
+            "TS26_040",
+            "LOF_096",
+            "SEC_201",
+            "TWI_147",
+            "TS26_014",
+            "LOF_190"
+          ],
+          "arena_names": {
+            "ground": "Clone Battlefield",
+            "space": "Hangar Duel"
+          },
+          "ending": "Dooku slips away after the duel. The Republic army has arrived, and the Clone Wars have begun.",
+          "ending_scene": "saga_ep2_clone_army_marches"
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Foundry Supplies",
+          "desc": "Salvage gear from a disconnected assembly station.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Jedi Consular",
+                "effect": {
+                  "add_cards": [
+                    "LOF_094"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Prisoner Corridor",
+          "desc": "A side passage runs close to the prisoner cells.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Arena Holding Cells",
+          "desc": "Prepare for the creatures waiting beyond the gates.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Squad Support",
+                "effect": {
+                  "add_cards": [
+                    "TWI_122"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Obi-Wan Kenobi",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Jedi Signal",
+          "desc": "A brief signal gives the rescue party a chance to regroup.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Squad Support",
+                "effect": {
+                  "add_cards": [
+                    "TWI_122"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Clone Refit",
+          "desc": "The clones share equipment before the last push.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Phase I Clone Trooper",
+                "effect": {
+                  "add_cards": [
+                    "TWI_241"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "The Jedi Reserve",
+          "desc": "The Jedi make a final adjustment before entering the hangar.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "geonosis"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "picadors",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "petranaki",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
+      "completion_background": "saga_ep2_attack_of_the_clones_poster"
+    }
+  ]
+}

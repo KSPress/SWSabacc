@@ -3,13 +3,15 @@ render_mode unshaded;
 
 uniform bool animated = true;
 uniform float blur_amount : hint_range(0.0, 1.0) = 0.10;
+uniform vec4 photo_crop = vec4(0.0, 0.0, 1.0, 1.0);
 
 void fragment() {
-	vec2 dx = dFdx(UV) * 4.0;
-	vec2 dy = dFdy(UV) * 4.0;
-	vec3 sharp = texture(TEXTURE, UV).rgb;
-	vec3 soft = (texture(TEXTURE, UV + dx).rgb + texture(TEXTURE, UV - dx).rgb
-		+ texture(TEXTURE, UV + dy).rgb + texture(TEXTURE, UV - dy).rgb) * 0.25;
+	vec2 photo_uv = photo_crop.xy + UV * photo_crop.zw;
+	vec2 dx = dFdx(photo_uv) * 4.0;
+	vec2 dy = dFdy(photo_uv) * 4.0;
+	vec3 sharp = texture(TEXTURE, photo_uv).rgb;
+	vec3 soft = (texture(TEXTURE, photo_uv + dx).rgb + texture(TEXTURE, photo_uv - dx).rgb
+		+ texture(TEXTURE, photo_uv + dy).rgb + texture(TEXTURE, photo_uv - dy).rgb) * 0.25;
 	vec3 photo = mix(sharp, soft, blur_amount);
 	float scan = 1.0 - smoothstep(0.0, 0.32, fract(FRAGCOORD.y / 4.0));
 	float phase = animated ? TIME * 0.16 : 0.28;

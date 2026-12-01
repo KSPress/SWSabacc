@@ -95,5 +95,242 @@
   "saga_falcon_halls": {
     "name": "Millennium Falcon Halls",
     "art": "res://assets/Saga Campaign/2.1/dd548f81a5a750bfedb1e232f8f971e2.jpg"
+  },
+  "saga_naboo_orbit": {
+    "name": "Naboo",
+    "art": "res://assets/conquest/planets/naboo.png",
+    "completion_only": true
+  },
+  "saga_kashyyyk_orbit": {
+    "name": "Kashyyyk",
+    "art": "res://assets/conquest/planets/kashyyyk.png",
+    "completion_only": true
+  },
+  "saga_bespin_orbit": {
+    "name": "Bespin",
+    "art": "res://assets/conquest/planets/bespin.png",
+    "completion_only": true
+  },
+  "saga_endor_orbit": {
+    "name": "Endor",
+    "art": "res://assets/conquest/planets/endor.png",
+    "completion_only": true
+  },
+  "saga_ep4_binary_sunset": {
+    "name": "Tatooine Binary Sunset",
+    "art": "res://assets/Saga Campaign/Episode IV/binary-sunset.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.47
+  },
+  "saga_ep4_jawa_canyon": {
+    "name": "Jawas in Jundland Canyon",
+    "art": "res://assets/Saga Campaign/Episode IV/jawa-canyon.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.75
+  },
+  "saga_ep4_jawa_sandcrawler": {
+    "name": "Jawa Sandcrawler",
+    "art": "res://assets/Saga Campaign/Episode IV/jawa-sandcrawler.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.83
+  },
+  "saga_ep4_trash_compactor": {
+    "name": "The Filthy Dianoga",
+    "art": "res://assets/Saga Campaign/Episode IV/trash-compactor.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.52
+  },
+  "saga_ep4_trench_run": {
+    "name": "The Death Star Trench Run",
+    "art": "res://assets/Saga Campaign/Episode IV/trench-run.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.62
+  },
+  "saga_ep5_chewbacca_and_threepio": {
+    "name": "Chewbacca and Threepio",
+    "art": "res://assets/Saga Campaign/Episode V/chewbacca-and-threepio.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.48
+  },
+  "saga_ep5_carbon_freezing": {
+    "name": "Cloud City Carbon-Freezing Chamber",
+    "art": "res://assets/Saga Campaign/Episode V/carbon-freezing.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.53
+  },
+  "saga_ep5_luke_and_vader": {
+    "name": "Luke and Vader on Bespin",
+    "art": "res://assets/Saga Campaign/Episode V/luke-and-vader.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.56
+  },
+  "saga_ep5_hoth_walker": {
+    "name": "Battle of Hoth",
+    "art": "res://assets/Saga Campaign/Episode V/hoth-walker.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.52
+  },
+  "saga_ep5_cloud_city_landing": {
+    "name": "Cloud City Landing Platform",
+    "art": "res://assets/Saga Campaign/Episode V/cloud-city-landing.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.84
+  },
+  "saga_ep6_jabbas_court": {
+    "name": "Jabba’s Court",
+    "art": "res://assets/Saga Campaign/Episode VI/jabbas-court.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.49
+  },
+  "saga_ep6_rancor_pit": {
+    "name": "The Rancor Pit",
+    "art": "res://assets/Saga Campaign/Episode VI/rancor-pit.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.4
+  },
+  "saga_ep6_emperors_throne_room": {
+    "name": "The Emperor’s Throne Room",
+    "art": "res://assets/Saga Campaign/Episode VI/emperors-throne-room.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.29
+  },
+  "saga_ep6_palace_at_sunset": {
+    "name": "Jabba’s Palace at Sunset",
+    "art": "res://assets/Saga Campaign/Episode VI/palace-at-sunset.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.46
+  },
+  "saga_ep6_droids_approach_palace": {
+    "name": "Droids Approaching the Palace",
+    "art": "res://assets/Saga Campaign/Episode VI/droids-approach-palace.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.51
+  },
+  "saga_ep1_podrace_dune_straight": {
+    "name": "Podrace across the Dune Sea",
+    "art": "res://assets/Saga Campaign/Episode I/podrace-dune-straight.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.74
+  },
+  "saga_ep1_anakins_podracer": {
+    "name": "Anakin’s Podracer",
+    "art": "res://assets/Saga Campaign/Episode I/anakins-podracer.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.65
+  },
+  "saga_ep1_naboo_n1_squadron": {
+    "name": "Naboo N-1 Squadron",
+    "art": "res://assets/Saga Campaign/Episode I/naboo-n1-squadron.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.65
+  },
+  "saga_ep1_theed_from_above": {
+    "name": "Theed from Above",
+    "art": "res://assets/Saga Campaign/Episode I/theed-from-above.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.49
+  },
+  "saga_ep1_theed_generator_complex": {
+    "name": "Theed Generator Complex",
+    "art": "res://assets/Saga Campaign/Episode I/theed-generator-complex.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.49
+  },
+  "saga_ep1_duel_with_maul": {
+    "name": "Duel with Darth Maul",
+    "art": "res://assets/Saga Campaign/Episode I/duel-with-maul.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.46
+  },
+  "saga_ep1_naboo_rooftops": {
+    "name": "Naboo Rooftops",
+    "art": "res://assets/Saga Campaign/Episode I/naboo-rooftops.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.39
+  },
+  "saga_ep1_naboo_waterfall": {
+    "name": "Naboo Waterfall",
+    "art": "res://assets/Saga Campaign/Episode I/naboo-waterfall.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.48
+  },
+  "saga_ep1_naboo_canals": {
+    "name": "Naboo Canals",
+    "art": "res://assets/Saga Campaign/Episode I/naboo-canals.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.53
+  },
+  "saga_ep2_coruscant_at_night": {
+    "name": "Coruscant at Night",
+    "art": "res://assets/Saga Campaign/Episode II/coruscant-at-night.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.56
+  },
+  "saga_ep2_coruscant_underlevels": {
+    "name": "Coruscant Underlevels",
+    "art": "res://assets/Saga Campaign/Episode II/coruscant-underlevels.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.76
+  },
+  "saga_ep2_geonosis_droid_battle": {
+    "name": "Battle of Geonosis",
+    "art": "res://assets/Saga Campaign/Episode II/geonosis-droid-battle.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.68
+  },
+  "saga_ep2_geonosis_clone_assault": {
+    "name": "Clone Assault on Geonosis",
+    "art": "res://assets/Saga Campaign/Episode II/geonosis-clone-assault.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.64
+  },
+  "saga_ep2_tipoca_city_in_the_rain": {
+    "name": "Tipoca City in the Rain",
+    "art": "res://assets/Saga Campaign/Episode II/tipoca-city-in-the-rain.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.68
+  },
+  "saga_ep2_clone_army_marches": {
+    "name": "The Clone Army Marches",
+    "art": "res://assets/Saga Campaign/Episode II/clone-army-marches.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.57
+  },
+  "saga_ep2_attack_of_the_clones_poster": {
+    "name": "Attack of the Clones",
+    "art": "res://assets/Saga Campaign/Episode II/attack-of-the-clones-poster.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.7
+  },
+  "saga_ep2_kamino_approach": {
+    "name": "Approach to Kamino",
+    "art": "res://assets/Saga Campaign/Episode II/kamino-approach.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.4,
+    "motion": "res://assets/Saga Campaign/Episode II/kamino-approach.ogv"
+  },
+  "saga_ep3_jedi_temple": {
+    "name": "The Jedi Temple on Coruscant",
+    "art": "res://assets/Saga Campaign/Episode III/jedi-temple.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.51
+  },
+  "saga_ep3_mustafar_duel": {
+    "name": "Anakin and Obi-Wan on Mustafar",
+    "art": "res://assets/Saga Campaign/Episode III/mustafar-duel.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.46
+  },
+  "saga_ep3_mustafar_bridge": {
+    "name": "Duel above the Lava",
+    "art": "res://assets/Saga Campaign/Episode III/mustafar-bridge.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.39
+  },
+  "saga_ep3_mustafar_high_ground": {
+    "name": "The High Ground",
+    "art": "res://assets/Saga Campaign/Episode III/mustafar-high-ground.jpg",
+    "completion_only": true,
+    "crop_focus_y": 0.77
   }
 }

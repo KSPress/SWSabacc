@@ -4,6 +4,7 @@ extends ScreenBase
 
 var res: Dictionary
 var chapter: Dictionary
+var _scroll: ScrollContainer
 var _row: HBoxContainer
 var _box: VBoxContainer
 var _picked := false
@@ -12,15 +13,25 @@ var _picked := false
 func build() -> void:
 	res = Router.params
 	chapter = CardDB.chapter(res.get("chapter_id", ""))
-	set_header("Victory", "")
+	set_header("Chapter Complete" if res.get("story_defeat", false) else "Victory", "")
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(_scroll)
 	_box = VBoxContainer.new()
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_box.add_theme_constant_override("separation", 14)
-	body.add_child(_box)
+	_scroll.add_child(_box)
 	if int(res.get("run_credits", 0)) > 0:
 		_box.add_child(UIKit.credit_label("+%d run credits" % int(res["run_credits"])))
 	if res.get("boss", false):
 		_build_clear()
 		return
+	var encounter := CampaignRun.node_by_id(chapter, res.get("node_id", ""))
+	var note: String = encounter.get("on_clear", {}).get("message", "")
+	if not note.is_empty():
+		var recap := UIKit.label(note, 20, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		recap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(recap)
 	var pickups: Array = res.get("pickups", [])
 	if not pickups.is_empty():
 		var names := PackedStringArray()
@@ -98,12 +109,16 @@ func _take(effect: Dictionary) -> void:
 
 
 func _build_clear() -> void:
+	var finale := CampaignRun.node_by_id(chapter, res["node_id"])
+	var ending_scene: String = finale.get("ending_scene", "")
+	if not ending_scene.is_empty():
+		bg.set_location(ending_scene)
 	for id in res.get("backgrounds", []):
 		var name: String = SagaScenes.catalog()[id]["name"]
 		_box.add_child(UIKit.label("Background unlocked · " + name, 18, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	_box.add_child(UIKit.aurebesh("chapter complete", 26))
 	_box.add_child(UIKit.title("%s cleared!" % chapter.get("title", ""), 44, Sabacc.C_GOLD))
-	var ending: String = CampaignRun.node_by_id(chapter, res["node_id"]).get("ending", "")
+	var ending: String = finale.get("ending", "")
 	if not ending.is_empty():
 		var summary := UIKit.label(ending, 20, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -159,5 +174,5 @@ func _build_clear() -> void:
 
 
 func relayout(_p: bool, r: Rect2) -> void:
-	_box.position = Vector2(r.size.x * 0.04, 0)
-	_box.size = Vector2(r.size.x * 0.92, r.size.y)
+	_scroll.position = Vector2(r.size.x * 0.04, 0)
+	_scroll.size = Vector2(r.size.x * 0.92, r.size.y)

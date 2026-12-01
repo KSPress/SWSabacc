@@ -168,7 +168,7 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 	var enemy := encounter_enemy(run, node)
 	var objective: Dictionary = node.get("objective", {"type": "standard"})
 	var base_id: String = node.get("base", chapter.get("base_sequence", [""])[0])
-	var deck: Array = run["deck"].duplicate()
+	var deck: Array = node.get("player_deck", run["deck"]).duplicate()
 	var disabled: Array = run.get("disabled_cards", []) if int(run.get("disabled_battles", 0)) > 0 else []
 	deck = deck.filter(func(id): return id not in disabled)
 	for id in node.get("deploy_from_deck", []):
@@ -179,7 +179,9 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 		if unit["id"] == commander_unit:
 			unit.get_or_add("flags", {})["campaign_commander_display"] = true
 			break
-	var player_opening: Array = node.get("player_preplaced", []).filter(func(unit): return unit["id"] not in disabled).duplicate(true)
+	var player_leader: String = node.get("player_leader", run["leader"])
+	var player_opening: Array = node.get("player_preplaced", []).filter(func(unit):
+		return unit["id"] not in disabled and (not unit.has("unless_leader") or unit["unless_leader"] != player_leader)).duplicate(true)
 	var oil_bath_card: String = run.get("oil_bath_card", "")
 	if oil_bath_card in node.get("deploy_from_deck", []):
 		for unit in player_opening:
@@ -205,16 +207,18 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 		"tokens": tokens,
 		"objective": objective,
 		"first": node.get("first", -1),
-		"linked_duel_cards": chapter.get("linked_duel_cards", []),
-		"lando_space_campaign": chapter.get("lando_space_campaign", false),
+		"linked_duel_cards": node.get("linked_duel_cards", chapter.get("linked_duel_cards", [])),
+		"ground_duel": node.get("ground_duel", false),
+		"lando_space_campaign": node.get("lando_space_campaign", chapter.get("lando_space_campaign", false)),
 		"players": [
 			{
-				"name": "Rebel Alliance", "leader": run["leader"], "base": base_id,
-				"support_leader": run.get("support_leader", ""),
+				"name": node.get("player_name", chapter.get("player_name", "Rebel Alliance")),
+				"leader": player_leader, "base": base_id,
+				"support_leader": node.get("player_support", run.get("support_leader", "")),
 				"command_hp": max_base_hp(run, chapter),
 				"opening_leader_shield": node.get("opening_leader_shield", false),
 				"deck": deck, "ai": false,
-				"base_hp": max_base_hp(run, chapter), "base_damage": int(run.get("base_damage", 0)),
+				"base_hp": max_base_hp(run, chapter), "base_damage": 0 if node.has("player_leader") else int(run.get("base_damage", 0)),
 				"preplaced": player_opening,
 				"oil_bath_card": oil_bath_card,
 				"bonus_hand": node.get("player_bonus_hand", []),
@@ -227,6 +231,7 @@ static func match_config(run: Dictionary, chapter: Dictionary, node: Dictionary,
 				"name": enemy.get("name", "Enemy"), "leader": enemy.get("leader", ""),
 				"base": enemy.get("base", base_id), "deck": enemy.get("deck", []), "ai": true,
 				"profile": enemy.get("ai_profile", "tempo"), "hero_skin": enemy.get("hero_skin", ""),
+				"extra_resources": int(enemy.get("extra_resources", 0)),
 				"base_hp": enemy_base_hp(enemy, objective),
 				"command_hp": enemy_base_hp(enemy, objective) if node.get("type") == "boss" and not str(enemy.get("leader", "")).is_empty() else 0,
 				"preplaced": enemy_opening,
@@ -244,6 +249,22 @@ static func encounter_enemy(run: Dictionary, node: Dictionary) -> Dictionary:
 		rng.seed = int(run.get("node_seed", 0)) + str(node["id"]).hash() * 7919
 		enemy.merge(variants[rng.randi_range(0, variants.size() - 1)], true)
 	return enemy
+
+
+static func completes_encounter(node: Dictionary, m: Match) -> bool:
+	var objective: Dictionary = node.get("objective", {})
+	var spec: Dictionary = objective.get("params", {})
+	if not spec.get("ends_in_defeat", false):
+		return m.winner == 0
+	return m.winner == 1 and m.outcome_reason == spec.get("ending_reason", "The duel ends in defeat.")
+
+
+static func apply_battle_rewards(run: Dictionary, chapter: Dictionary, node: Dictionary) -> Array:
+	var effects: Dictionary = node.get("on_clear", {}).duplicate(true)
+	var pickups: Array = node.get("pickups", [node["pickup"]] if node.has("pickup") else [])
+	effects["add_cards"] = effects.get("add_cards", []) + pickups
+	apply_effect(run, chapter, effects)
+	return effects["add_cards"]
 
 
 static func enemy_base_hp(enemy: Dictionary, objective: Dictionary) -> int:
@@ -309,6 +330,10 @@ static func apply_effect(run: Dictionary, chapter: Dictionary, e: Dictionary) ->
 	if e.has("remove_id"):
 		run["deck"].erase(e["remove_id"])
 		msg.append("Traded a card from your deck.")
+	for id in e.get("remove_cards", []):
+		if id in run["deck"]:
+			run["deck"] = run["deck"].filter(func(card): return card != id)
+			msg.append("A companion left your deck.")
 	if e.has("experience_id"):
 		run["oil_bath_card"] = e["experience_id"]
 		msg.append("Your chosen droid gains Experience in the next battle.")

@@ -13,7 +13,7 @@
       "intro": "The stolen Death Star plans must leave Tatooine. Protect Luke in the Jundland Wastes, find a pilot in Mos Eisley, and hold Docking Bay 94 until the Falcon is ready.",
       "alignment": "heroism",
       "ruleset": "campaign",
-      "board_theme": "saga_tatooine_canyon",
+      "board_theme": "saga_ep4_binary_sunset",
       "leader_options": [
         "SEC_015"
       ],
@@ -270,10 +270,7 @@
             }
           ],
           "scenes": [
-            "saga_tatooine_canyon",
-            "saga_tatooine_sunset",
-            "saga_tatooine_tower",
-            "saga_tatooine_junkyard"
+            "saga_ep4_jawa_sandcrawler"
           ]
         },
         {
@@ -436,9 +433,7 @@
             "HMW_261"
           ],
           "scenes": [
-            "saga_tatooine_canyon",
-            "saga_tatooine_sunset",
-            "saga_tatooine_tower"
+            "saga_ep4_binary_sunset"
           ]
         },
         {
@@ -956,7 +951,10 @@
               }
             ]
           },
-          "optional_choice": true
+          "optional_choice": true,
+          "scenes": [
+            "saga_ep4_jawa_canyon"
+          ]
         },
         {
           "id": "oil_bath",
@@ -1465,7 +1463,11 @@
           "pickups": [
             "SOR_189"
           ],
-          "first": 0
+          "first": 0,
+          "on_clear": {
+            "heal": 8,
+            "message": "Leia leads the fugitives to cover before the next patrol arrives."
+          }
         },
         {
           "id": "garbage_compactor",
@@ -1505,8 +1507,7 @@
             ]
           },
           "scenes": [
-            "saga_deathstar_superlaser",
-            "saga_deathstar_overlook"
+            "saga_ep4_trash_compactor"
           ],
           "objective": {
             "type": "dianoga_commander",
@@ -1522,18 +1523,29 @@
               "id": "SOR_189",
               "ready": true,
               "shield": true
+            },
+            {
+              "id": "SOR_046",
+              "ready": false
             }
           ],
           "deploy_from_deck": [
             "SOR_189"
-          ]
+          ],
+          "opening_leader_shield": true,
+          "on_clear": {
+            "heal": 7
+          }
         },
         {
           "id": "tractor_beam",
           "type": "fight",
           "title": "Tractor Beam Controls",
           "desc": "Cover Ben while he disables the tractor beam.",
-          "claimable_tokens": ["initiative", "intel"],
+          "claimable_tokens": [
+            "initiative",
+            "intel"
+          ],
           "enemy": {
             "name": "Tractor Beam Guard",
             "hp": 13,
@@ -1621,7 +1633,14 @@
               "ai_profile": "tempo"
             }
           ],
-          "reward_tier": 2
+          "reward_tier": 2,
+          "player_extra_resources": 2,
+          "player_preplaced": [
+            {
+              "id": "SOR_049",
+              "ready": false
+            }
+          ]
         },
         {
           "id": "hangar_route",
@@ -1715,7 +1734,14 @@
               "ai_profile": "tempo"
             }
           ],
-          "reward_tier": 2
+          "reward_tier": 2,
+          "player_extra_resources": 2,
+          "player_preplaced": [
+            {
+              "id": "SOR_046",
+              "ready": false
+            }
+          ]
         },
         {
           "id": "blast_doors",
@@ -1813,7 +1839,14 @@
           "objective": {
             "type": "standard"
           },
-          "reward_tier": 2
+          "reward_tier": 2,
+          "player_preplaced": [
+            {
+              "id": "SOR_046",
+              "ready": false
+            }
+          ],
+          "player_extra_resources": 2
         },
         {
           "id": "repair_station",
@@ -2690,6 +2723,9 @@
       "map": {
         "rows": [
           [
+            "briefing"
+          ],
+          [
             "n1",
             "n2"
           ],
@@ -2704,6 +2740,10 @@
           ]
         ],
         "edges": {
+          "briefing": [
+            "n1",
+            "n2"
+          ],
           "n1": [
             "n3"
           ],
@@ -2911,7 +2951,351 @@
           ],
           "deploy_from_deck": [
             "JTL_151"
+          ],
+          "ending": "The torpedoes reach the reactor. With the Death Star destroyed, the survivors return to Yavin.",
+          "scenes": [
+            "saga_ep4_trench_run"
           ]
+        },
+        {
+          "id": "briefing",
+          "title": "Yavin Squadron Briefing",
+          "desc": "The Death Star is approaching Yavin. Choose a wing to cover the approach to the exhaust port.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Fly with Red Squadron",
+                "effect": {
+                  "add_cards": [
+                    "SOR_144",
+                    "ASH_037"
+                  ]
+                }
+              },
+              {
+                "label": "Assign a bomber escort",
+                "effect": {
+                  "add_cards": [
+                    "ASH_078",
+                    "JTL_199"
+                  ]
+                }
+              },
+              {
+                "label": "Train for the trench run",
+                "effect": {
+                  "add_cards": [
+                    "JTL_122"
+                  ],
+                  "base_hp_bonus": 2
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Flight Check",
+          "desc": "An astromech catches a fault before launch.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take All Wings Report In",
+                "effect": {
+                  "add_cards": [
+                    "JTL_122"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Red Leader",
+                "effect": {
+                  "add_cards": [
+                    "ASH_037"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Last Launch Window",
+          "desc": "The crews finish arming the last fighters.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take All Wings Report In",
+                "effect": {
+                  "add_cards": [
+                    "JTL_122"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Cover Your Wingmate",
+          "desc": "A pilot falls behind the squadron.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Commence Patrol",
+                "effect": {
+                  "add_cards": [
+                    "JTL_205"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Red Three",
+                "effect": {
+                  "add_cards": [
+                    "SOR_144"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Surface Radar",
+          "desc": "The gunners lock on to a second wave.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Commence Patrol",
+                "effect": {
+                  "add_cards": [
+                    "JTL_205"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Find the Exhaust Port",
+          "desc": "The pilots compare readings from the Death Star plans.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Sneak Attack",
+                "effect": {
+                  "add_cards": [
+                    "SOR_219"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Green Leader",
+                "effect": {
+                  "add_cards": [
+                    "ASH_153"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Give Me a Clear Shot",
+          "desc": "A new approach opens beneath Black Squadron.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Sneak Attack",
+                "effect": {
+                  "add_cards": [
+                    "SOR_219"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
         }
       ],
       "chapter_card_pool": {
@@ -2997,7 +3381,30 @@
         "Red Leader - Wait For My Signal (IC27)",
         "Apology Accepted (IC27)"
       ],
-      "route_version": 1
+      "route_version": 2,
+      "choice_slots": [
+        {
+          "before": "n1",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "n3",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "rest",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
     }
   ],
   "treasures": {
@@ -3041,6 +3448,27 @@
       "desc": "Start each fight with the Blast token available.",
       "effect": {
         "add_token": "blast"
+      }
+    },
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
       }
     }
   }

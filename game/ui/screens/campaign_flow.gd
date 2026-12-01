@@ -23,6 +23,8 @@ static func chapter_unlocked(chapter: Dictionary) -> bool:
 
 static func eligible_leaders(chapter: Dictionary) -> Array:
 	var options: Array = chapter.get("leader_options", []).duplicate()
+	if chapter.get("fixed_story_leaders", false):
+		return options
 	var chapters: Array = episode_data(int(chapter["episode"])).get("chapters", [])
 	if chapters.size() == 3 and chapters.all(func(entry): return Save.is_cleared(entry["id"])):
 		for id in Progression.owned_ids():
@@ -101,8 +103,8 @@ static func on_match_end(params: Dictionary, m: Match) -> Dictionary:
 	var run := Save.run()
 	var chapter := CampaignRun.route(CardDB.chapter(params["chapter_id"]), run)
 	var node := CampaignRun.node_by_id(chapter, params["node_id"])
-	var won := m.winner == 0
-	var res := {"won": won, "chapter_id": params["chapter_id"], "node_id": params["node_id"], "boss": node.get("type", "") == "boss"}
+	var won := CampaignRun.completes_encounter(node, m)
+	var res := {"won": won, "story_defeat": won and m.winner == 1, "chapter_id": params["chapter_id"], "node_id": params["node_id"], "boss": node.get("type", "") == "boss"}
 	if run.get("chapter") != chapter["id"] or run.get("status") != "active" or node.is_empty() \
 		or needs_new_route(run, chapter) or node["id"] not in CampaignRun.available_nodes(run, chapter):
 		return res
@@ -115,11 +117,11 @@ static func on_match_end(params: Dictionary, m: Match) -> Dictionary:
 	run["credits"] = int(run.get("credits", 0)) + Progression.RUN_BATTLE
 	res["run_credits"] = Progression.RUN_BATTLE
 	if won:
-		run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, m.players[0].base)
+		if m.winner == 0 and not node.has("player_leader"):
+			run["base_damage"] = CampaignRun.damage_after_victory(run, chapter, m.players[0].base)
 		CampaignRun.complete_node(run, node["id"])
-		var pickups: Array = node.get("pickups", [node["pickup"]] if node.has("pickup") else [])
+		var pickups := CampaignRun.apply_battle_rewards(run, chapter, node)
 		if not pickups.is_empty():
-			run["deck"].append_array(pickups)
 			res["pickups"] = pickups
 		if res["boss"]:
 			run["status"] = "won"
@@ -133,8 +135,9 @@ static func on_match_end(params: Dictionary, m: Match) -> Dictionary:
 				for id in [scene, chapter.get("completion_background", "")]:
 					if not id.is_empty() and Cosmetics.award("background:" + id):
 						res["backgrounds"].append(id)
-			res["pack"] = Progression.grant("Saga campaign run completed",
-				"saga:%s:%s" % [chapter["id"], run.get("reward_id", run.get("node_seed", 0))], CampaignRun.completion_pack_size(run, chapter))
+			res["pack"] = Progression.grant(chapter["title"] + " · Saga reward",
+				"saga:%s:%s" % [chapter["id"], run.get("reward_id", run.get("node_seed", 0))],
+				CampaignRun.completion_pack_size(run, chapter), chapter.get("pack_pool", chapter.get("reward_pool", [])))
 		else:
 			res["rewards"] = CampaignRun.roll_rewards(run, chapter, node, CardDB.lib)
 			if int(node.get("reward_tier", 1)) >= 3:

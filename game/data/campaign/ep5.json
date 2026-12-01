@@ -295,7 +295,352 @@
           "battle_rules": {
             "deck_out_damage": 0
           },
-          "ending": "The last Rebel transport clears the Imperial blockade."
+          "ending": "The walkers breach Echo Base, but the last transports lift off. The fleet scatters before the Empire can close the blockade.",
+          "scenes": [
+            "saga_ep5_hoth_walker"
+          ]
+        },
+        {
+          "id": "evacuation",
+          "title": "The First Transport Is Away",
+          "desc": "The ion cannon opens a gap in the blockade. Decide what Echo Base can spare before the last transport lifts.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Reinforce the trenches",
+                "effect": {
+                  "add_cards": [
+                    "SOR_101",
+                    "SHD_103",
+                    "LOF_064"
+                  ]
+                }
+              },
+              {
+                "label": "Load the armory",
+                "effect": {
+                  "add_cards": [
+                    "LAW_126",
+                    "HMW_081",
+                    "IBH_021"
+                  ]
+                }
+              },
+              {
+                "label": "Evacuate the wounded",
+                "effect": {
+                  "heal": 9,
+                  "add_cards": [
+                    "SOR_106"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ]
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Tauntaun Patrol",
+          "desc": "The patrol searches the ice for survivors.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Attack Pattern Delta",
+                "effect": {
+                  "add_cards": [
+                    "SOR_106"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Tauntaun",
+                "effect": {
+                  "add_cards": [
+                    "LOF_064"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Signal from the Ridge",
+          "desc": "A sensor crew spots unusual activity.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Attack Pattern Delta",
+                "effect": {
+                  "add_cards": [
+                    "SOR_106"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Cold Weather Kit",
+          "desc": "The ground crew has supplies for the next patrol.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heavy Ion Cannon",
+                "effect": {
+                  "add_cards": [
+                    "HMW_172"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit General Rieekan",
+                "effect": {
+                  "add_cards": [
+                    "SHD_103"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Ion Battery Detail",
+          "desc": "The technicians salvage a charge from a damaged emplacement.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heavy Ion Cannon",
+                "effect": {
+                  "add_cards": [
+                    "HMW_172"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Open the Blast Doors",
+          "desc": "A last squad is still outside Echo Base.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Thermal Detonator",
+                "effect": {
+                  "add_cards": [
+                    "LAW_201"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Rogue Squadron Skirmisher",
+                "effect": {
+                  "add_cards": [
+                    "SOR_101"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Rear Guard",
+          "desc": "The garrison buys time for a second transport.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Thermal Detonator",
+                "effect": {
+                  "add_cards": [
+                    "LAW_201"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "scene_ice_ambush"
+          ],
+          "optional_choice": true
         }
       ],
       "map": {
@@ -309,6 +654,9 @@
           [
             "probe",
             "trenches"
+          ],
+          [
+            "evacuation"
           ],
           [
             "echo_shop"
@@ -326,9 +674,12 @@
             "trenches"
           ],
           "probe": [
-            "echo_shop"
+            "evacuation"
           ],
           "trenches": [
+            "evacuation"
+          ],
+          "evacuation": [
             "echo_shop"
           ],
           "echo_shop": [
@@ -433,6 +784,35 @@
       "arena_reserves": [
         "IBH_075",
         "JTL_259"
+      ],
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "echo_recruit",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "probe",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "echo_shop",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
       ]
     },
     {
@@ -686,7 +1066,7 @@
           "battle_rules": {
             "deck_out_damage": 0
           },
-          "ending": "Boba Fett shadows the Falcon to Bespin. The crew walks into Vader's trap.",
+          "ending": "The Falcon sets course for Bespin. Boba Fett follows at a distance.",
           "player_preplaced": [
             {
               "id": "LAW_068",
@@ -698,6 +1078,387 @@
             "LAW_068"
           ],
           "player_extra_resources": 2
+        },
+        {
+          "id": "sensor_gap",
+          "title": "The Gap Between Destroyers",
+          "desc": "Fly through overlapping sensor tracks before taking cover in the asteroid field.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Imperial screen",
+            "base": "JTL_019",
+            "hp": 13,
+            "deck": [
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "SOR_132",
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "SOR_132",
+              "SOR_130"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_132",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "space"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "silent_running",
+          "title": "Power Down the Falcon",
+          "desc": "Leia and Threepio look for a way to slip away while the fleet sorts its garbage.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Reroute the turret controls",
+                "effect": {
+                  "add_cards": [
+                    "JTL_120",
+                    "SOR_125"
+                  ]
+                }
+              },
+              {
+                "label": "Keep the crew in their stations",
+                "effect": {
+                  "add_cards": [
+                    "JTL_103"
+                  ],
+                  "heal": 4
+                }
+              },
+              {
+                "label": "Repair the hyperdrive couplings",
+                "effect": {
+                  "heal": 8
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Roll the Falcon",
+          "desc": "Han picks a narrow path through the debris.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Prepare For Takeoff",
+                "effect": {
+                  "add_cards": [
+                    "SOR_125"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Chewbacca",
+                "effect": {
+                  "add_cards": [
+                    "JTL_103"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Spotter in the Turret",
+          "desc": "Chewie sees a break in the asteroid field.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Prepare For Takeoff",
+                "effect": {
+                  "add_cards": [
+                    "SOR_125"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Emergency Venting",
+          "desc": "The Falcon is losing pressure.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Smuggling Compartment",
+                "effect": {
+                  "add_cards": [
+                    "SOR_214"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Han Solo",
+                "effect": {
+                  "add_cards": [
+                    "JTL_203"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Quiet the Beacon",
+          "desc": "An old transmitter may give away the ship.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Smuggling Compartment",
+                "effect": {
+                  "add_cards": [
+                    "SOR_214"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Scavenged Coupling",
+          "desc": "A jettisoned part looks usable.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Dorsal Turret",
+                "effect": {
+                  "add_cards": [
+                    "JTL_120"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit A-Wing",
+                "effect": {
+                  "add_cards": [
+                    "SEC_213"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Borrowed Transponder",
+          "desc": "A new signal may fool the squadron behind you.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Dorsal Turret",
+                "effect": {
+                  "add_cards": [
+                    "JTL_120"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
         }
       ],
       "map": {
@@ -706,13 +1467,15 @@
             "pursuit"
           ],
           [
-            "asteroids"
+            "asteroids",
+            "sensor_gap"
           ],
           [
             "slug"
           ],
           [
-            "garbage"
+            "garbage",
+            "silent_running"
           ],
           [
             "repairs"
@@ -723,15 +1486,23 @@
         ],
         "edges": {
           "pursuit": [
-            "asteroids"
+            "asteroids",
+            "sensor_gap"
           ],
           "asteroids": [
             "slug"
           ],
+          "sensor_gap": [
+            "slug"
+          ],
           "slug": [
-            "garbage"
+            "garbage",
+            "silent_running"
           ],
           "garbage": [
+            "repairs"
+          ],
+          "silent_running": [
             "repairs"
           ],
           "repairs": [
@@ -739,7 +1510,36 @@
           ]
         }
       },
-      "next_chapter": "ep5_ch3_cloud_city"
+      "next_chapter": "ep5_ch3_cloud_city",
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "asteroids",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "garbage",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "repairs",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
     },
     {
       "id": "ep5_ch3_cloud_city",
@@ -857,6 +1657,9 @@
           ],
           "deploy_from_deck": [
             "SOR_189"
+          ],
+          "scenes": [
+            "saga_ep5_cloud_city_landing"
           ]
         },
         {
@@ -885,7 +1688,10 @@
                 }
               }
             ]
-          }
+          },
+          "scenes": [
+            "saga_ep5_chewbacca_and_threepio"
+          ]
         },
         {
           "id": "carbon",
@@ -937,6 +1743,9 @@
           "deploy_from_deck": [
             "SOR_049",
             "SOR_196"
+          ],
+          "scenes": [
+            "saga_ep5_carbon_freezing"
           ]
         },
         {
@@ -978,7 +1787,10 @@
               "objective_only": true,
               "protect_leader": true
             }
-          }
+          },
+          "scenes": [
+            "saga_ep5_cloud_city_landing"
+          ]
         },
         {
           "id": "platform",
@@ -1055,12 +1867,424 @@
           "battle_rules": {
             "deck_out_damage": 0
           },
-          "ending": "Luke survives the duel and the others pull him aboard the Falcon.",
-          "opening_leader_shield": true
+          "ending": "Luke escapes with Leia and Lando aboard the Falcon. Han remains frozen in carbonite, and the Rebels set out to find him.",
+          "opening_leader_shield": true,
+          "scenes": [
+            "saga_ep5_luke_and_vader"
+          ]
+        },
+        {
+          "id": "training",
+          "title": "Yoda’s Lesson",
+          "desc": "Luke trains on Dagobah while the others head to Bespin. Choose what lesson he carries into the confrontation with Vader.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Learn patience",
+                "effect": {
+                  "add_cards": [
+                    "SOR_045",
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Practice with the lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_053",
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Trust your friends",
+                "effect": {
+                  "add_cards": [
+                    "ASH_059",
+                    "LAW_108"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "cave",
+          "title": "The Cave",
+          "desc": "Luke faces a vision of Vader and sees his own face behind the mask.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Leave the weapon behind",
+                "effect": {
+                  "heal": 6,
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Face the warning",
+                "effect": {
+                  "add_cards": [
+                    "SOR_053"
+                  ],
+                  "base_hp_bonus": 2
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "lift",
+          "title": "The Sunken X-Wing",
+          "desc": "Yoda shows Luke what the Force can do. Luke senses his friends are in danger.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Study the lesson",
+                "effect": {
+                  "add_cards": [
+                    "LOF_101",
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Prepare for Bespin",
+                "effect": {
+                  "add_cards": [
+                    "LAW_200",
+                    "LOF_222"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "optional_1_1",
+          "title": "A Disturbance in the Force",
+          "desc": "Luke decides which supplies to take to Bespin.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Yoda",
+                "effect": {
+                  "add_cards": [
+                    "SOR_045"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Artoo’s Route",
+          "desc": "Artoo finds a way past the landing platform.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Ugnaught Work Crew",
+          "desc": "Technicians leave a route into the freezing chamber.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Salvaged Blaster",
+                "effect": {
+                  "add_cards": [
+                    "LAW_200"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Lando Calrissian",
+                "effect": {
+                  "add_cards": [
+                    "SEC_068"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Lando’s Signal",
+          "desc": "A signal from the city gives the rescue crew a chance.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Salvaged Blaster",
+                "effect": {
+                  "add_cards": [
+                    "LAW_200"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Open the Maintenance Hatch",
+          "desc": "Leia looks for a path to the Falcon.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take A Precarious Predicament",
+                "effect": {
+                  "add_cards": [
+                    "LOF_222"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Leia Organa",
+                "effect": {
+                  "add_cards": [
+                    "ASH_059"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Cloud City Crosswind",
+          "desc": "The exposed decks make it harder to reach the ship.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take A Precarious Predicament",
+                "effect": {
+                  "add_cards": [
+                    "LOF_222"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_bespin_orbit"
+          ],
+          "optional_choice": true
         }
       ],
       "map": {
         "rows": [
+          [
+            "training"
+          ],
+          [
+            "cave",
+            "lift"
+          ],
           [
             "ambush"
           ],
@@ -1079,6 +2303,16 @@
           ]
         ],
         "edges": {
+          "training": [
+            "cave",
+            "lift"
+          ],
+          "cave": [
+            "ambush"
+          ],
+          "lift": [
+            "ambush"
+          ],
           "ambush": [
             "crew"
           ],
@@ -1097,7 +2331,59 @@
           ]
         }
       },
-      "opening_leader_hp": 12
+      "opening_leader_hp": 12,
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "ambush",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "carbon",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "platform",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
     }
-  ]
+  ],
+  "treasures": {
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
+      }
+    }
+  }
 }

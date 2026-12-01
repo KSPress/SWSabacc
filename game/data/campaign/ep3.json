@@ -1,0 +1,2635 @@
+{
+  "episode": 3,
+  "roman": "III",
+  "title": "Revenge of the Sith",
+  "crawl": "A rescue over Coruscant gives way to the fall of the Republic. Follow the Jedi who escape and Anakin as he becomes Darth Vader.",
+  "alignment": "heroism",
+  "treasures": {
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
+      }
+    }
+  },
+  "chapters": [
+    {
+      "id": "ep3_ch1_invisible_hand",
+      "episode": 3,
+      "number": 1,
+      "title": "Rescue the Chancellor",
+      "intro": "Storm General Grievous’s flagship. Rescue Palpatine, fight Dooku and reach the bridge before the ship comes apart.",
+      "alignment": "heroism",
+      "player_name": "Jedi rescue team",
+      "ruleset": "campaign",
+      "board_theme": "space",
+      "leader_options": [
+        "TWI_012",
+        "TWI_003"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "LOF_023"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "TWI_141",
+        "TWI_242",
+        "TWI_109",
+        "TS26_062",
+        "TS26_062",
+        "TWI_193",
+        "TS26_040",
+        "TWI_147",
+        "LOF_190",
+        "SEC_201",
+        "LOF_094",
+        "SOR_054",
+        "LOF_261",
+        "LOF_053",
+        "TWI_122",
+        "TWI_052",
+        "TWI_099",
+        "TWI_127",
+        "LOF_176",
+        "TWI_171"
+      ],
+      "reward_pool": [
+        "TS26_062",
+        "TWI_193",
+        "SOR_054",
+        "LOF_261",
+        "LOF_053",
+        "TWI_122",
+        "TWI_052",
+        "TWI_059",
+        "TS26_040",
+        "LOF_176",
+        "HMW_256",
+        "TWI_171"
+      ],
+      "unlocks_on_clear": [
+        "TWI_012",
+        "TWI_003",
+        "TS26_062",
+        "TWI_193"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "boarding"
+          ],
+          [
+            "droid_waves",
+            "maintenance"
+          ],
+          [
+            "dooku"
+          ],
+          [
+            "chancellor"
+          ],
+          [
+            "bridge"
+          ],
+          [
+            "ray_shields"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "boarding": [
+            "droid_waves",
+            "maintenance"
+          ],
+          "droid_waves": [
+            "dooku"
+          ],
+          "maintenance": [
+            "dooku"
+          ],
+          "dooku": [
+            "chancellor"
+          ],
+          "chancellor": [
+            "bridge"
+          ],
+          "bridge": [
+            "ray_shields"
+          ],
+          "ray_shields": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "boarding",
+          "title": "Board the Invisible Hand",
+          "desc": "R2-D2 opens a route through the droids guarding the hangar.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Separatist boarding defenses",
+            "base": "TWI_022",
+            "hp": 11,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_062",
+              "ready": true
+            },
+            {
+              "id": "TS26_040",
+              "ready": true,
+              "unless_leader": "TWI_003"
+            },
+            {
+              "id": "LOF_190",
+              "ready": false,
+              "unless_leader": "TWI_012"
+            }
+          ]
+        },
+        {
+          "id": "droid_waves",
+          "title": "Droid Wave in the Lift Shaft",
+          "desc": "Hold the elevator approaches as battle droids arrive in waves.",
+          "type": "objective",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Elevator security",
+            "base": "TWI_022",
+            "hp": 24,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 3,
+              "objective_only": true,
+              "reinforcements": [
+                {
+                  "round": 2,
+                  "cards": [
+                    "TWI_T01",
+                    "TWI_229"
+                  ],
+                  "message": "A second wave enters the shaft."
+                }
+              ]
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_062",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "maintenance",
+          "title": "Maintenance Passage",
+          "desc": "R2-D2 opens a side route through the engineering patrol.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Engineering security",
+            "base": "TWI_022",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_229",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_062",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "dooku",
+          "title": "The Chancellor’s Observation Deck",
+          "desc": "Defeat Count Dooku before Grievous can move the Chancellor.",
+          "type": "objective",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Count Dooku and his guard",
+            "base": "TWI_022",
+            "hp": 30,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_138",
+                "ready": false,
+                "hp": 9,
+                "power": 3
+              },
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "TWI_138"
+              ],
+              "text": "Defeat Count Dooku to free the Chancellor.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 3,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_094",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "add_cards": [
+              "TWI_203"
+            ],
+            "heal": 6
+          }
+        },
+        {
+          "id": "chancellor",
+          "title": "Bring Palpatine to Safety",
+          "desc": "Dooku is dead and the Chancellor is free. The Jedi must get him off the ship.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Take the maintenance route",
+                "effect": {
+                  "add_cards": [
+                    "TS26_062",
+                    "TWI_052"
+                  ],
+                  "heal": 3
+                }
+              },
+              {
+                "label": "Equip for the bridge",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261",
+                    "LOF_053"
+                  ],
+                  "heal": 3
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ]
+        },
+        {
+          "id": "bridge",
+          "title": "The Bridge Approach",
+          "desc": "Push through the droids moving to secure the bridge.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "Bridge security",
+            "base": "TWI_022",
+            "hp": 13,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_230",
+                "ready": false,
+                "hp": 4,
+                "power": 3
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_062",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "ray_shields",
+          "title": "Caught in Ray Shields",
+          "desc": "The party is captured and taken to Grievous. R2-D2 prepares a distraction.",
+          "type": "rest",
+          "scenes": [
+            "space"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "Grievous on the Bridge",
+          "desc": "Survive the bridge fight until Grievous abandons the damaged ship.",
+          "type": "boss",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "General Grievous",
+            "base": "TWI_022",
+            "hp": 24,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_229",
+                "ready": false
+              },
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ],
+            "leader": "HMW_008"
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 4,
+              "objective_only": true,
+              "reinforcements": [
+                {
+                  "round": 3,
+                  "cards": [
+                    "TWI_T01",
+                    "TWI_229"
+                  ],
+                  "message": "Grievous calls his last bridge guards."
+                }
+              ]
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_062",
+              "ready": true
+            }
+          ],
+          "ending": "Grievous flees through the broken viewport. Anakin brings the burning flagship down on Coruscant."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "R2 at the Console",
+          "desc": "R2-D2 opens a maintenance locker.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit R2-D2",
+                "effect": {
+                  "add_cards": [
+                    "TS26_062"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "A Droid Repair Cart",
+          "desc": "Abandoned tools can help the Jedi continue the rescue.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Heirloom Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_053"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Weapons Locker",
+          "desc": "Take one more weapon before confronting the count.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Obi-Wan Kenobi",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Listen at the Lift",
+          "desc": "The Jedi hear Dooku on the other side of the doors.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Jedi Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_054"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Grievous’s Trophy Rack",
+          "desc": "The general’s trophies include equipment the Jedi can recover.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit R2-D2",
+                "effect": {
+                  "add_cards": [
+                    "TS26_062"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Escape Pod Controls",
+          "desc": "The remaining pods are still under bridge control.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "droid_waves",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "dooku",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
+      "next_chapter": "ep3_ch2_order66"
+    },
+    {
+      "id": "ep3_ch2_order66",
+      "episode": 3,
+      "number": 2,
+      "title": "Order 66",
+      "intro": "Defend Kashyyyk alongside the Wookiees, escape the clones when the order comes through, and return to Coruscant with Obi-Wan.",
+      "alignment": "heroism",
+      "player_name": "Yoda and the Wookiee defenders",
+      "ruleset": "campaign",
+      "board_theme": "saga_kashyyyk_orbit",
+      "leader_options": [
+        "TWI_004"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "HMW_021"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "TWI_044",
+        "TWI_044",
+        "HMW_075",
+        "HMW_075",
+        "LAW_143",
+        "LAW_143",
+        "LAW_220",
+        "HMW_142",
+        "HMW_123",
+        "SHD_250",
+        "SOR_045",
+        "HMW_056",
+        "LOF_102",
+        "LOF_102",
+        "TWI_193",
+        "LOF_094",
+        "LOF_113",
+        "TWI_052",
+        "TWI_099",
+        "TWI_171"
+      ],
+      "reward_pool": [
+        "TWI_044",
+        "HMW_075",
+        "LAW_143",
+        "LAW_220",
+        "HMW_142",
+        "HMW_123",
+        "LOF_102",
+        "TS26_040",
+        "LOF_113",
+        "LOF_145",
+        "TWI_052",
+        "TWI_171"
+      ],
+      "unlocks_on_clear": [
+        "TWI_004",
+        "TWI_044",
+        "HMW_075"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "beach"
+          ],
+          [
+            "war_canopy",
+            "tree_line"
+          ],
+          [
+            "order66"
+          ],
+          [
+            "escape"
+          ],
+          [
+            "temple"
+          ],
+          [
+            "rally"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "beach": [
+            "war_canopy",
+            "tree_line"
+          ],
+          "war_canopy": [
+            "order66"
+          ],
+          "tree_line": [
+            "order66"
+          ],
+          "order66": [
+            "escape"
+          ],
+          "escape": [
+            "temple"
+          ],
+          "temple": [
+            "rally"
+          ],
+          "rally": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "beach",
+          "title": "The Beaches of Kashyyyk",
+          "desc": "Hold the beach against the first wave of Separatist droids.",
+          "type": "fight",
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "enemy": {
+            "name": "Separatist beachhead",
+            "base": "TWI_022",
+            "hp": 11,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_T01",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_044",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "war_canopy",
+          "title": "Droids in the Canopy",
+          "desc": "Reinforcing droids pressure the elevated Wookiee routes.",
+          "type": "objective",
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "enemy": {
+            "name": "Separatist reinforcements",
+            "base": "TWI_022",
+            "hp": 24,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 3,
+              "objective_only": true,
+              "reinforcements": [
+                {
+                  "round": 2,
+                  "cards": [
+                    "TWI_T01",
+                    "TWI_229"
+                  ],
+                  "message": "New droids reach the tree line."
+                }
+              ]
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "HMW_075",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "tree_line",
+          "title": "The Tree Line",
+          "desc": "Take a path between the trees and disperse a second droid column.",
+          "type": "fight",
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "enemy": {
+            "name": "Droid assault column",
+            "base": "TWI_022",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_229",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LAW_143",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "order66",
+          "title": "Execute Order 66",
+          "desc": "The clones turn their weapons on Yoda. Hold out until the Wookiees open the route to an escape pod.",
+          "type": "objective",
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "enemy": {
+            "name": "Clone pursuit",
+            "base": "HMW_021",
+            "hp": 30,
+            "deck": [
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_141",
+                "ready": false
+              },
+              {
+                "id": "TWI_241",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 3,
+              "objective_only": true,
+              "reinforcements": [
+                {
+                  "round": 2,
+                  "cards": [
+                    "TWI_241"
+                  ],
+                  "message": "A clone patrol surrounds the launch platform."
+                }
+              ]
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "HMW_075",
+              "ready": true
+            },
+            {
+              "id": "TWI_044",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "heal": 6
+          }
+        },
+        {
+          "id": "escape",
+          "title": "Escape from Kashyyyk",
+          "desc": "Chewbacca and Tarfful get Yoda to a pod. Obi-Wan meets him on the way back to Coruscant.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Travel with Obi-Wan",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040",
+                    "LOF_113"
+                  ]
+                }
+              },
+              {
+                "label": "Gather Jedi supplies",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040",
+                    "LOF_102"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ]
+        },
+        {
+          "id": "temple",
+          "title": "Return to the Jedi Temple",
+          "desc": "Get past the clone garrison and reach the Temple recordings.",
+          "type": "fight",
+          "scenes": [
+            "coruscant"
+          ],
+          "enemy": {
+            "name": "Temple clone garrison",
+            "base": "LOF_023",
+            "hp": 14,
+            "deck": [
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_141",
+                "ready": false
+              },
+              {
+                "id": "TWI_241",
+                "ready": false,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TS26_040",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "heal": 4
+          }
+        },
+        {
+          "id": "rally",
+          "title": "The Recordings",
+          "desc": "The Temple recordings reveal what Anakin has done. While Obi-Wan goes after him, Yoda confronts the new Emperor.",
+          "type": "rest",
+          "scenes": [
+            "coruscant"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "Yoda and Darth Sidious",
+          "desc": "Fight Sidious in the Senate chamber before the new regime can consolidate its power.",
+          "type": "boss",
+          "scenes": [
+            "coruscant"
+          ],
+          "enemy": {
+            "name": "Darth Sidious",
+            "base": "LOF_023",
+            "hp": 15,
+            "deck": [
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242",
+              "TWI_109",
+              "TWI_093",
+              "TWI_171",
+              "TWI_141",
+              "TWI_241",
+              "TWI_242"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_141",
+                "ready": false,
+                "power": 1
+              }
+            ],
+            "leader": "HMW_011"
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_113",
+              "ready": true
+            }
+          ],
+          "ending": "Yoda survives the encounter with Sidious, but the Republic is gone. He leaves Coruscant to regroup in exile."
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Kachirho Volunteers",
+          "desc": "Wookiees volunteer to reinforce the beachhead.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Synchronized Strike",
+                "effect": {
+                  "add_cards": [
+                    "TWI_099"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Wookiee Protector",
+                "effect": {
+                  "add_cards": [
+                    "HMW_075"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Wookiee Supply Platform",
+          "desc": "The Wookiees open their supply platforms to Yoda.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Synchronized Strike",
+                "effect": {
+                  "add_cards": [
+                    "TWI_099"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Refit the Defenders",
+          "desc": "There is time for one final refit before the next assault.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Kashyyyk Defender",
+                "effect": {
+                  "add_cards": [
+                    "TWI_044"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Quiet by the Launch Pad",
+          "desc": "A lull gives the troops a chance to resupply.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_kashyyyk_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "The Temple Archives",
+          "desc": "The archives still hold Jedi equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Obi-Wan Kenobi",
+                "effect": {
+                  "add_cards": [
+                    "TS26_040"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "A Signal to the Survivors",
+          "desc": "Reset the Temple signal to warn the Jedi away.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Yoda's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_102"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "war_canopy",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "order66",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ],
+      "next_chapter": "ep3_ch3_mustafar"
+    },
+    {
+      "id": "ep3_ch3_mustafar",
+      "episode": 3,
+      "number": 3,
+      "title": "The Fall of Anakin",
+      "intro": "Command the 501st through the Jedi Temple, then shut down the Separatist leadership on Mustafar. The final duel follows Anakin’s fall.",
+      "alignment": "villainy",
+      "player_name": "Vader and the 501st",
+      "ruleset": "campaign",
+      "board_theme": "saga_ep3_jedi_temple",
+      "leader_options": [
+        "HMW_007"
+      ],
+      "fixed_story_leaders": true,
+      "base_sequence": [
+        "LOF_023"
+      ],
+      "base_hp_override": 24,
+      "player_extra_resources": 2,
+      "starting_deck": [
+        "TWI_141",
+        "TWI_141",
+        "TWI_242",
+        "TWI_242",
+        "TS26_020",
+        "TS26_020",
+        "TWI_109",
+        "TWI_141",
+        "TWI_174",
+        "TWI_069",
+        "SOR_136",
+        "SOR_136",
+        "SOR_137",
+        "SOR_137",
+        "LOF_261",
+        "LOF_261",
+        "LOF_090",
+        "LOF_176",
+        "TS26_052",
+        "TWI_122"
+      ],
+      "reward_pool": [
+        "SOR_136",
+        "SOR_137",
+        "LOF_261",
+        "LOF_090",
+        "LOF_176",
+        "TS26_052",
+        "TS26_020",
+        "TWI_141",
+        "TWI_242",
+        "TWI_174",
+        "TWI_069",
+        "TWI_122"
+      ],
+      "unlocks_on_clear": [
+        "HMW_007",
+        "SOR_136",
+        "SOR_137"
+      ],
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "route_version": 1,
+      "arenas": [
+        "ground"
+      ],
+      "battle_rules": {
+        "deck_out_damage": 0
+      },
+      "map": {
+        "rows": [
+          [
+            "temple_steps"
+          ],
+          [
+            "younglings",
+            "archives"
+          ],
+          [
+            "council_falls"
+          ],
+          [
+            "mustafar_arrival"
+          ],
+          [
+            "separatists"
+          ],
+          [
+            "landing_pad"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "temple_steps": [
+            "younglings",
+            "archives"
+          ],
+          "younglings": [
+            "council_falls"
+          ],
+          "archives": [
+            "council_falls"
+          ],
+          "council_falls": [
+            "mustafar_arrival"
+          ],
+          "mustafar_arrival": [
+            "separatists"
+          ],
+          "separatists": [
+            "landing_pad"
+          ],
+          "landing_pad": [
+            "boss"
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "temple_steps",
+          "title": "The March on the Temple",
+          "desc": "Lead the 501st through the Temple’s outer defenses and block the Jedi evacuation routes.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep3_jedi_temple"
+          ],
+          "enemy": {
+            "name": "Jedi Temple defenders",
+            "base": "LOF_023",
+            "hp": 12,
+            "deck": [
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_113",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_141",
+              "ready": true
+            },
+            {
+              "id": "TWI_242",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "younglings",
+          "title": "The Council Chamber",
+          "desc": "The 501st closes the escape routes to the younglings’ refuge. Defeat the marked Temple defenders.",
+          "type": "objective",
+          "scenes": [
+            "saga_ep3_jedi_temple"
+          ],
+          "enemy": {
+            "name": "Jedi and Temple younglings",
+            "base": "LOF_023",
+            "hp": 30,
+            "deck": [
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_113",
+                "ready": false,
+                "hp": 5,
+                "power": 2
+              },
+              {
+                "id": "LOF_193",
+                "ready": false,
+                "hp": 4,
+                "power": 1
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "LOF_113",
+                "LOF_193"
+              ],
+              "text": "Defeat the marked Jedi and younglings.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_242",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "add_cards": [
+              "TS26_020"
+            ],
+            "heal": 4
+          }
+        },
+        {
+          "id": "archives",
+          "title": "The Temple Archives",
+          "desc": "Intercept the Jedi trying to protect the archives while the 501st seals the Council chamber.",
+          "type": "fight",
+          "scenes": [
+            "saga_ep3_jedi_temple"
+          ],
+          "enemy": {
+            "name": "Jedi archive defenders",
+            "base": "LOF_023",
+            "hp": 13,
+            "deck": [
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145",
+              "LOF_196",
+              "LOF_113",
+              "LOF_193",
+              "LOF_049",
+              "LOF_094",
+              "LOF_145"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_094",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_242",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "heal": 4
+          }
+        },
+        {
+          "id": "council_falls",
+          "title": "The Temple Falls",
+          "desc": "The attack has reached the Council chamber. The Jedi defenders and the younglings are gone. Sidious gives Vader new orders.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Rearm the 501st",
+                "effect": {
+                  "add_cards": [
+                    "TS26_020",
+                    "TWI_174"
+                  ],
+                  "heal": 5
+                }
+              },
+              {
+                "label": "Prepare Vader’s weapon",
+                "effect": {
+                  "add_cards": [
+                    "SOR_136",
+                    "LOF_261"
+                  ],
+                  "heal": 5
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep3_jedi_temple"
+          ]
+        },
+        {
+          "id": "mustafar_arrival",
+          "title": "The Mining Facility",
+          "desc": "Droid guards patrol the mining complex where the Separatist Council is hiding.",
+          "type": "fight",
+          "scenes": [
+            "mustafar"
+          ],
+          "enemy": {
+            "name": "Separatist factory guards",
+            "base": "TWI_026",
+            "hp": 12,
+            "deck": [
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081",
+              "TWI_231",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_230",
+              "TWI_081"
+            ],
+            "preplaced": [
+              {
+                "id": "TWI_081",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_242",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "id": "separatists",
+          "title": "The Separatist Council",
+          "desc": "Strike down Nute Gunray and Poggle the Lesser before the Separatist leaders can flee.",
+          "type": "elite",
+          "scenes": [
+            "mustafar"
+          ],
+          "enemy": {
+            "name": "Separatist Council",
+            "base": "TWI_026",
+            "hp": 28,
+            "deck": [
+              "TWI_218",
+              "TWI_218",
+              "TWI_229",
+              "TWI_229",
+              "TWI_081",
+              "TWI_237",
+              "TWI_218",
+              "TWI_229",
+              "TWI_228",
+              "TWI_228",
+              "TWI_218",
+              "TWI_237"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_105",
+                "ready": false,
+                "hp": 5,
+                "power": 2
+              },
+              {
+                "id": "TWI_080",
+                "ready": false,
+                "hp": 6,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "HMW_105",
+                "TWI_080"
+              ],
+              "text": "Defeat Nute Gunray and Poggle the Lesser.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 3,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_242",
+              "ready": true
+            }
+          ],
+          "on_clear": {
+            "heal": 5
+          }
+        },
+        {
+          "id": "landing_pad",
+          "title": "Padmé’s Arrival",
+          "desc": "Padmé arrives at the refinery. Obi-Wan steps from her ship and confronts Anakin.",
+          "type": "rest",
+          "scenes": [
+            "saga_ep3_mustafar_bridge"
+          ],
+          "rest": {
+            "options": [
+              "heal",
+              "trim"
+            ]
+          }
+        },
+        {
+          "id": "boss",
+          "title": "The High Ground",
+          "desc": "Survive four rounds against Obi-Wan. The chapter ends with Anakin’s defeat.",
+          "type": "boss",
+          "scenes": [
+            "saga_ep3_mustafar_duel"
+          ],
+          "enemy": {
+            "name": "Obi-Wan Kenobi",
+            "base": "TWI_026",
+            "hp": 55,
+            "deck": [
+              "TWI_241",
+              "TWI_241",
+              "TWI_045",
+              "TWI_047",
+              "TS26_040",
+              "TS26_062",
+              "LOF_094",
+              "LOF_145",
+              "LOF_193",
+              "LOF_096",
+              "SOR_054",
+              "TWI_052",
+              "TWI_099",
+              "TWI_122",
+              "TWI_127",
+              "TWI_171",
+              "HMW_078",
+              "LOF_201",
+              "TWI_059",
+              "TWI_192"
+            ],
+            "preplaced": [
+              {
+                "id": "LOF_094",
+                "ready": false,
+                "hp": 4,
+                "power": 2
+              }
+            ],
+            "leader": "LOF_008"
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 4,
+              "objective_only": true,
+              "ends_in_defeat": true,
+              "ending_reason": "Obi-Wan wins the duel on Mustafar."
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "TWI_141",
+              "ready": true
+            }
+          ],
+          "ending": "Obi-Wan defeats Anakin on Mustafar. Sidious finds him later and takes him back to Coruscant.",
+          "ending_scene": "saga_ep3_mustafar_high_ground"
+        },
+        {
+          "id": "optional_1_1",
+          "title": "The 501st Armory",
+          "desc": "The clones open their armory before the Temple assault moves inside.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Vader's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_136"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit 501st Veteran",
+                "effect": {
+                  "add_cards": [
+                    "TS26_020"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "The Temple Entrance",
+          "desc": "Vader re-equips before advancing.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Vader's Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_136"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "coruscant"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Sidious’s Order",
+          "desc": "A transmission reveals the location of the Separatist Council.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Soldier of the 501st",
+                "effect": {
+                  "add_cards": [
+                    "TWI_141"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "mustafar"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Mining Platform Supplies",
+          "desc": "An abandoned equipment cart offers a chance to resupply.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "mustafar"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Refinery Walkway",
+          "desc": "The duel will lead through the refinery equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Fallen Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_137"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Phase II Clone Trooper",
+                "effect": {
+                  "add_cards": [
+                    "TWI_242"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "mustafar"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "The Lava Bank",
+          "desc": "Vader takes a moment before following Obi-Wan to the bank.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Fallen Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "SOR_137"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "mustafar"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "choice_slots": [
+        {
+          "before": "younglings",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "mustafar_arrival",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "boss",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
+    }
+  ]
+}
