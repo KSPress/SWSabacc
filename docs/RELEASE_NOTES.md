@@ -1,3 +1,9 @@
+SWU Sabacc 8.3.8
+
+- Commander hold gestures use a softer pixelated glow drawn from the commander's aspects. Hold and drag to open the leader actions.
+- Tap the holographic card behind the inspected leader, or swipe the leader, to rotate between faces.
+- Galactic Conquest uses the player's faction accent across setup, map controls, planet panels, and battle UI.
+
 SWU Sabacc 8.3.7
 
 - Commander hold gestures reveal the blue and yellow edge glows gradually with a digital scan. Inspect and Leader action use smaller labels in the standard game font.

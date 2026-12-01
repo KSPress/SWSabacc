@@ -233,9 +233,9 @@ func _draw() -> void:
 		if target >= 0:
 			var anchor: Vector2 = _fleet_placement(faction, run.fleet(faction, target), target)[1]
 			var face := Rect2(anchor - Vector2(46, 27), Vector2(92, 54))
-			UnitToken.draw_outline(self, UnitToken.silhouette(face), Sabacc.C_GOLD, 2.0)
+			UnitToken.draw_outline(self, UnitToken.silhouette(face), Appearance.color_at(), 2.0)
 		elif not goal.is_empty() and run.can_order(faction, goal, _drag_fleet):
-			draw_arc(GALAXY.WORLDS[goal], _planet_radius(goal) + 9, 0, TAU, 32, Sabacc.C_GOLD, 2.0, true)
+			draw_arc(GALAXY.WORLDS[goal], _planet_radius(goal) + 9, 0, TAU, 32, Appearance.color_at(), 2.0, true)
 		var task := run.fleet(faction, _drag_fleet)
 		_draw_commander(faction, task, (_drag_position - camera_offset) / zoom, 1.0)
 

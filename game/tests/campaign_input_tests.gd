@@ -282,7 +282,7 @@ func _run() -> void:
 	check(leader.attached_to == host and host.is_leader_unit(), "Dragging the leader tile deploys it directly onto a Vehicle")
 	if leader.attached_to == host:
 		var leader_inspect := InspectOverlay.open(screen, leader.id, Rect2(), leader)
-		check(leader_inspect._back and not leader_inspect._flip_button.visible and "Create 2 TIE Fighter tokens" in _printed_ability(leader_inspect),
+		check(leader_inspect._back and not leader_inspect._leader_face_preview.visible and "Create 2 TIE Fighter tokens" in _printed_ability(leader_inspect),
 			"A deployed Pilot leader shows its printed upgrade face and ability")
 		await _wait(0.4)
 		await _click(_button(leader_inspect, "Close"))

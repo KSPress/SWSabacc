@@ -88,14 +88,14 @@ func _build() -> void:
 	_treasury = UIKit.conquest_treasury(_faction, 0)
 	_treasury.alignment = BoxContainer.ALIGNMENT_BEGIN
 	headings.add_child(_treasury)
-	_heading = UIKit.fit_label(UIKit.title(GALAXY.display_name(world), 28, Sabacc.C_TEXT))
+	_heading = UIKit.fit_label(UIKit.title(GALAXY.display_name(world), 28, Appearance.color_at()))
 	headings.add_child(_heading)
 	_summary = UIKit.fit_label(UIKit.label("", 17, Sabacc.C_DIM))
 	headings.add_child(_summary)
 	_orbit = OrbitCard.new()
 	_orbit.pressed.connect(func(): fleet_requested.emit(_orbit.index))
 	_header.add_child(_orbit)
-	_dock = UIKit.panel(Color("#091624D9"), Color("#446777"), 12, 10)
+	_dock = UIKit.panel(Color("#091624D9"), Color(Appearance.color_at(), 0.67), 12, 10)
 	add_child(_dock)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 8)
@@ -308,7 +308,7 @@ func _show_cards(show_cards: bool) -> void:
 	if not show_cards:
 		_catalog_factory = ""
 	_dock.add_theme_stylebox_override("panel", UIKit.chamfer(
-		Color("#091624AE") if show_cards else Color("#091624EE"), Color("#446777"), 12, 1, 10))
+		Color("#091624AE") if show_cards else Color("#091624EE"), Color(Appearance.color_at(), 0.67), 12, 1, 10))
 	if _holo_tween:
 		_holo_tween.kill()
 	_holo_tween = create_tween()
@@ -333,20 +333,20 @@ func _draw() -> void:
 	var radius := lerpf(map_diameter / 2.0, minf(size.x, size.y) * 0.35, _focus)
 	if radius <= 0.0:
 		return
-	var cyan := Color("#86e9ff")
+	var hologram_color := Appearance.color_at()
 	var diameter := radius * 2.0
 	if art:
 		var dimensions := art.get_size() * (diameter / maxf(art.get_width(), art.get_height()))
 		draw_texture_rect(art, Rect2(center - dimensions * 0.5, dimensions), false,
-			Color.WHITE.lerp(Color(cyan, 0.28), _hologram))
+			Color.WHITE.lerp(Color(hologram_color, 0.28), _hologram))
 	else:
-		draw_circle(center, radius, Color("#1C384A").lerp(Color(cyan, 0.17), _hologram), true, -1, true)
-	draw_arc(center, radius + 6, 0, TAU, 96, Color(_tint.lerp(cyan, _hologram), 0.27 * _focus), 1.5, true)
+		draw_circle(center, radius, Color("#1C384A").lerp(Color(hologram_color, 0.17), _hologram), true, -1, true)
+	draw_arc(center, radius + 6, 0, TAU, 96, Color(_tint.lerp(hologram_color, _hologram), 0.27 * _focus), 1.5, true)
 	if _hologram > 0.0:
 		for offset in range(-int(radius) + 4, int(radius), 7):
 			var chord := sqrt(maxf(0.0, radius * radius - offset * offset))
 			var y := center.y + offset
-			draw_line(Vector2(center.x - chord, y), Vector2(center.x + chord, y), Color(cyan, 0.14 * _hologram), 1.0)
+			draw_line(Vector2(center.x - chord, y), Vector2(center.x + chord, y), Color(hologram_color, 0.14 * _hologram), 1.0)
 
 
 func _input(event: InputEvent) -> void:
@@ -394,7 +394,7 @@ class FacilityTile extends "res://ui/kit/conquest_hold_button.gd":
 		tooltip_text = title + " · Hold to preview" if held.has_connections() else title
 		var icon := IconGlyph.new()
 		icon.glyph = glyph
-		icon.color = Color("#84D5F2")
+		icon.color = Appearance.color_at()
 		icon.size = Vector2(36, 36)
 		add_child(icon)
 		var layout := func():
@@ -406,23 +406,23 @@ class FacilityTile extends "res://ui/kit/conquest_hold_button.gd":
 		layout.call()
 
 	func _draw() -> void:
-		var accent := Color("#75D6AD") if built else Color("#65B7DF")
+		var accent := Appearance.color_at()
 		draw_style_box(UIKit.chamfer(Color("#142A3B") if is_hovered() else Color("#0A1C2C"),
 			Color(accent, 0.42 if disabled and not built else 0.9), 9, 1), Rect2(Vector2.ZERO, size).grow(-2))
 		UIKit.draw_fit(self, Sabacc.font_body, Vector2(6, 68), title,
 			HORIZONTAL_ALIGNMENT_CENTER, size.x - 12, 17, Sabacc.C_TEXT)
 		var baseline := Vector2(0, size.y - 10)
 		if seconds > 0:
-			draw_rect(Rect2(4, size.y - 4, (size.x - 8) * (1.0 - seconds / ConquestRun.CONSTRUCTION_TIME), 2), Sabacc.C_GOLD)
+			draw_rect(Rect2(4, size.y - 4, (size.x - 8) * (1.0 - seconds / ConquestRun.CONSTRUCTION_TIME), 2), accent)
 			draw_string(Sabacc.font_body, baseline, "%d:%02d" % [seconds / 60, seconds % 60],
-				HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Sabacc.C_GOLD)
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, accent)
 		elif built:
 			draw_string(Sabacc.font_body, baseline, "Built", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, accent)
 		else:
 			var amount := str(price)
 			var width := Sabacc.font_body.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 			baseline.x = (size.x - width - 20) * 0.5
-			draw_string(Sabacc.font_body, baseline, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Sabacc.C_GOLD)
+			draw_string(Sabacc.font_body, baseline, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, accent)
 			draw_texture_rect(UIKit.CREDIT_SYMBOL, Rect2(baseline + Vector2(width + 4, -13), Vector2(16, 16)), false)
 
 

@@ -26,7 +26,8 @@ static func build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = Sabacc.font_title
 	t.default_font_size = 22
-	var base := chamfer(Color(Sabacc.C_PANEL, 0.92), Sabacc.C_LINE, 10, 2)
+	var border := Appearance.ui_accent(Sabacc.C_LINE)
+	var base := chamfer(Color(Sabacc.C_PANEL, 0.92), border, 10, 2)
 	t.set_stylebox("panel", "Panel", base)
 	t.set_stylebox("panel", "PanelContainer", base)
 	t.set_color("font_color", "Label", Sabacc.C_TEXT)
@@ -39,18 +40,18 @@ static func build_theme() -> Theme:
 	t.set_stylebox("pressed", "Button", chamfer(Color("0a2233"), Appearance.color_at(0), 10, 3, 16))
 	t.set_stylebox("disabled", "Button", chamfer(Color(Sabacc.C_PANEL, 0.6), Color(Sabacc.C_LINE, 0.6), 10, 2))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	var le := chamfer(Color("070d14"), Sabacc.C_LINE, 8, 2)
+	var le := chamfer(Color("070d14"), border, 8, 2)
 	t.set_stylebox("normal", "LineEdit", le)
 	t.set_stylebox("focus", "LineEdit", chamfer(Color("070d14"), Appearance.color_at(0), 8, 2, 6))
 	t.set_color("font_color", "LineEdit", Sabacc.C_TEXT)
 	t.set_stylebox("panel", "PopupMenu", base)
-	t.set_stylebox("grabber", "VScrollBar", chamfer(Sabacc.C_LINE, Sabacc.C_LINE, 3, 0))
+	t.set_stylebox("grabber", "VScrollBar", chamfer(border, border, 3, 0))
 	t.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
 	t.set_color("font_color", "RichTextLabel", Sabacc.C_TEXT)
 	t.set_color("default_color", "RichTextLabel", Sabacc.C_TEXT)
 	t.set_font_size("normal_font_size", "RichTextLabel", 20)
 	t.set_font("normal_font", "RichTextLabel", Sabacc.font_body)
-	t.set_stylebox("slider", "HSlider", chamfer(Color("070d14"), Sabacc.C_LINE, 4, 1))
+	t.set_stylebox("slider", "HSlider", chamfer(Color("070d14"), border, 4, 1))
 	return t
 
 
@@ -190,6 +191,7 @@ static func conquest_treasury(faction: int, amount: int) -> HBoxContainer:
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	emblem.custom_minimum_size = Vector2(32, 32)
 	emblem.modulate = ConquestGalaxy.FACTIONS[faction]["color"]
+	row.get_node("Amount").add_theme_color_override("font_color", emblem.modulate)
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(emblem)
 	row.move_child(emblem, 0)

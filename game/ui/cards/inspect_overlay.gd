@@ -22,8 +22,14 @@ void fragment() {
 """
 const ATTACHMENT_SHADER := """
 shader_type canvas_item;
+uniform bool digitize = false;
 void fragment() {
-	vec4 pixel = texture(TEXTURE, UV);
+	vec2 sample_uv = UV;
+	if (digitize) {
+		vec2 grid = vec2(92.0, 64.0);
+		sample_uv = (floor(UV * grid) + vec2(0.5)) / grid;
+	}
+	vec4 pixel = texture(TEXTURE, sample_uv);
 	float scan = 0.72 + 0.28 * sin(UV.y * 330.0 + TIME * 1.25);
 	float luminance = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR = vec4(mix(pixel.rgb, vec3(0.26, 0.69, 0.94) * (0.48 + luminance * 0.55), 0.52), pixel.a * scan * 0.65);
@@ -41,7 +47,8 @@ var _blur: ShaderMaterial
 var _chrome: OrbitChrome
 var _heading: Label
 var _actions: HBoxContainer
-var _flip_button: Button
+var _leader_face_preview: TextureButton
+var _face_hint: Label
 var _attachment_picker: OptionButton
 var _stack: Array[CardInst] = []
 var _stack_index := 0
@@ -69,9 +76,9 @@ const ASPECT_HELP := {
 func _accent(index: int = 0) -> Color:
 	var aspects: Array = _inst.aspects() if _inst else CardDB.card(_id).get("aspects", [])
 	if aspects.is_empty():
-		return Color("c9ba95")
+		return Appearance.ui_accent(Color("c9ba95"))
 	var aspect: String = aspects[posmod(index, aspects.size())]
-	return Color("a9afbd") if aspect == "villainy" else Sabacc.aspect_color(aspect).lightened(0.12)
+	return Appearance.ui_accent(Appearance.aspect_accent(aspect))
 
 
 static func open(host: Node, id: String, from_rect := Rect2(), p_inst: CardInst = null,
@@ -124,15 +131,12 @@ func _build(from_rect: Rect2) -> void:
 	_heading.clip_text = true
 	_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_heading)
+	_add_leader_carousel()
 	_add_attachment_picker()
 	_actions = HBoxContainer.new()
 	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	_actions.add_theme_constant_override("separation", 16)
 	add_child(_actions)
-	_flip_button = SabaccButton.make("Flip leader", SabaccButton.Style.GOLD)
-	_flip_button.visible = _can_flip()
-	_flip_button.pressed.connect(_flip)
-	_actions.add_child(_flip_button)
 	var close := SabaccButton.make("Close", SabaccButton.Style.GHOST)
 	close.custom_minimum_size.x = 160
 	close.pressed.connect(close_overlay)
@@ -157,6 +161,47 @@ func _card_data() -> Dictionary:
 
 func _can_flip() -> bool:
 	return _card_data().get("type") == "leader" and not (_inst and _inst.is_pilot_upgrade())
+
+
+func _add_leader_carousel() -> void:
+	_leader_face_preview = TextureButton.new()
+	_leader_face_preview.name = "LeaderFaceCarousel"
+	_leader_face_preview.ignore_texture_size = true
+	_leader_face_preview.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT
+	_leader_face_preview.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_leader_face_preview.pressed.connect(_flip)
+	var shader := Shader.new()
+	shader.code = ATTACHMENT_SHADER
+	var hologram := ShaderMaterial.new()
+	hologram.shader = shader
+	hologram.set_shader_parameter("digitize", true)
+	_leader_face_preview.material = hologram
+	add_child(_leader_face_preview)
+	_face_hint = UIKit.label("‹ ›", 24, _accent(), HORIZONTAL_ALIGNMENT_CENTER)
+	add_child(_face_hint)
+
+
+func _layout_leader_carousel(shown: Vector2) -> void:
+	_leader_face_preview.visible = _can_flip()
+	_face_hint.visible = _leader_face_preview.visible
+	if not _leader_face_preview.visible:
+		return
+	var art_id: String = _card_data().get("art", _id)
+	var other_side := not _back
+	var key := art_id + str(other_side)
+	if _leader_face_preview.get_meta("art_key", "") != key:
+		_leader_face_preview.set_meta("art_key", key)
+		_leader_face_preview.texture_normal = Art.request(art_id, func(texture):
+			if is_instance_valid(_leader_face_preview) and _leader_face_preview.get_meta("art_key") == key:
+				_leader_face_preview.texture_normal = texture, other_side)
+	_leader_face_preview.tooltip_text = "Show leader side" if _back else "Show unit side"
+	_leader_face_preview.size = shown * 0.83
+	_leader_face_preview.pivot_offset = _leader_face_preview.size * 0.5
+	_leader_face_preview.position = _card.home_pos + Vector2(-shown.x * 0.23, shown.y * 0.085)
+	_leader_face_preview.rotation_degrees = -9
+	_face_hint.position = Vector2(_leader_face_preview.position.x + 2, _card.home_pos.y + shown.y * 0.5 - 16)
+	_face_hint.size = Vector2(maxf(28.0, shown.x * 0.22), 32)
+	_face_hint.add_theme_color_override("font_color", _accent())
 
 
 func _add_attachment_picker() -> void:
@@ -211,7 +256,6 @@ func _inspect_attachment(index: int) -> void:
 	_back = _inst.deployed or _inst.leader_face == 1
 	_heading.text = _inst.name().to_upper()
 	_heading.add_theme_color_override("font_color", _accent())
-	_flip_button.visible = _can_flip()
 	_make_card()
 	_make_panels()
 	_layout()
@@ -235,7 +279,7 @@ func _layout_attachment_previews(view: Vector2, shown: Vector2) -> void:
 		var index := posmod(_stack_index + direction, _stack.size())
 		var card := _stack[index]
 		var preview := _carousel_previews[slot]
-		preview.visible = _stack.size() > 2 or direction == 1
+		preview.visible = direction == 1 or (_stack.size() > 2 and not _can_flip())
 		var art_id: String = card.data.get("art", card.id)
 		var back := card.deployed or card.leader_face == 1
 		var art_key := art_id + str(back)
@@ -251,7 +295,7 @@ func _layout_attachment_previews(view: Vector2, shown: Vector2) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _stack.size() < 2 or _closing or is_instance_valid(_expanded) or _card == null:
+	if _closing or is_instance_valid(_expanded) or _card == null or (_stack.size() < 2 and not _can_flip()):
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and _carousel_pointer < 0:
@@ -307,7 +351,10 @@ func _finish_carousel_swipe(at: Vector2, canceled := false) -> void:
 		get_viewport().set_input_as_handled()
 	_carousel_drag = false
 	if navigate:
-		_step_attachment.call_deferred(-1 if at.x > _carousel_origin.x else 1)
+		if _carousel_over_card and _can_flip():
+			_flip.call_deferred()
+		elif _stack.size() >= 2:
+			_step_attachment.call_deferred(-1 if at.x > _carousel_origin.x else 1)
 
 
 func _add_live_actions() -> void:
@@ -548,6 +595,7 @@ func _layout() -> void:
 	_card.home_scale = Vector2.ONE * _scale
 	_card.scale = _card.home_scale
 	_card.position = _card.home_pos
+	_layout_leader_carousel(shown)
 	_heading.position = Vector2(26, 14)
 	_heading.size = Vector2(view.x - 52, 42)
 	var top := 64.0
@@ -574,7 +622,8 @@ func _layout() -> void:
 			_panels[i].position = Vector2(margin + (i % 2) * (width + gap), top if i < 2 else lower_y)
 			_panels[i].size = Vector2(width, top_height if i < 2 else lower_height)
 	else:
-		var width := maxf(100, _card.home_pos.x - margin - 26)
+		var clearance := shown.x * 0.24 if _can_flip() else 0.0
+		var width := maxf(100, _card.home_pos.x - margin - 26 - clearance)
 		var height := (view.y - top - 116) / 2.0
 		for i in 4:
 			_panels[i].position = Vector2(margin if i % 2 == 0 else view.x - margin - width, top + 6 + (i / 2) * (height + gap))
@@ -606,7 +655,14 @@ func _flip() -> void:
 	_make_card()
 	_make_panels()
 	_layout()
-	_animate_in()
+	if not Sabacc.perf():
+		_card.position = _leader_face_preview.position
+		_card.scale = _card.home_scale * 0.83
+		_card.modulate.a = 0.48
+		_flight = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_flight.tween_property(_card, "position", _card.home_pos, Sabacc.anim(0.28))
+		_flight.tween_property(_card, "scale", _card.home_scale, Sabacc.anim(0.28))
+		_flight.tween_property(_card, "modulate:a", 1.0, Sabacc.anim(0.22))
 	Sfx.play("deploy", 1.4)
 
 

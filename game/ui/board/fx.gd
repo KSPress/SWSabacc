@@ -126,10 +126,10 @@ class TargetArrow extends Node2D:
 
 class CommandGesture extends Node2D:
 	const LABELS := ["Inspect", "Leader action"]
-	const COLORS := [Color("9cdfff"), Color("ffda64")]
 	const MIN_DRAG := 42.0
 	const REVEAL_TIME := 0.72
-	const EDGE_SEGMENTS := 24
+	const PIXEL_SIZE := 8.0
+	var colors: Array[Color] = []
 	var origin := Vector2.ZERO
 	var position_labels: Array[Vector2] = []
 	var zones: Array[Rect2] = []
@@ -138,8 +138,13 @@ class CommandGesture extends Node2D:
 	var vertical_edges := true
 	var elapsed := 0.0
 
-	func configure(at: Vector2, viewport_size: Vector2, portrait: bool, actionable: bool) -> void:
+	func configure(at: Vector2, viewport_size: Vector2, portrait: bool, actionable: bool, aspects: Array) -> void:
 		origin = at
+		var identity := Appearance.aspects_for([{"aspects": aspects}])
+		colors.clear()
+		for i in 2:
+			var aspect := identity[mini(i, identity.size() - 1)] if not identity.is_empty() else ""
+			colors.append(Appearance.aspect_accent(aspect))
 		vertical_edges = portrait
 		zones.clear()
 		position_labels.clear()
@@ -174,17 +179,17 @@ class CommandGesture extends Node2D:
 		var progress := clampf(elapsed / Sabacc.anim(REVEAL_TIME), 0.0, 1.0)
 		var opacity := smoothstep(0.0, 1.0, progress)
 		for i in zones.size():
-			var color: Color = COLORS[i]
+			var color := colors[i]
 			var active := choice == i
 			var strength := 0.65 if i == 1 and not can_act else 1.0
-			_draw_edge(zones[i], i == 1, color, strength * (0.72 if active else 0.48), progress, opacity)
+			_draw_edge(zones[i], i == 1, color, strength * (0.30 if active else 0.19), progress, opacity)
 			var end := Vector2(position_labels[i].x, origin.y) if vertical_edges else Vector2(origin.x, position_labels[i].y)
 			_draw_chevrons(end, color, strength * opacity, active)
 			_draw_edge_label(position_labels[i], LABELS[i], color, strength * opacity)
 
 	func _draw_edge(rect: Rect2, far_edge: bool, color: Color, intensity: float, progress: float, opacity: float) -> void:
 		var edge := rect.end if far_edge else rect.position
-		var depth := lerpf(0.25, 1.0, floorf(progress * 10.0) / 10.0)
+		var depth := lerpf(0.38, 1.0, progress)
 		var inner := edge.lerp(rect.position if far_edge else rect.end, depth)
 		var outer_start := Vector2(edge.x, rect.position.y) if vertical_edges else Vector2(rect.position.x, edge.y)
 		var outer_end := Vector2(edge.x, rect.end.y) if vertical_edges else Vector2(rect.end.x, edge.y)
@@ -194,18 +199,19 @@ class CommandGesture extends Node2D:
 		var clear := Color(color, 0.0)
 		draw_polygon(PackedVector2Array([outer_start, outer_end, inner_end, inner_start]),
 			PackedColorArray([glow, glow, clear, clear]))
-		# Short segments light up from the middle outward as the glow expands.
-		for i in EDGE_SEGMENTS:
-			var t := (i + 0.5) / EDGE_SEGMENTS
-			var delay := absf(t - 0.5) * 1.35
-			var lit := smoothstep(delay, delay + 0.28, progress)
-			var start := outer_start.lerp(outer_end, float(i) / EDGE_SEGMENTS)
-			var end := outer_start.lerp(outer_end, (i + 0.82) / EDGE_SEGMENTS)
-			draw_line(start, end, Color(color, (intensity + 0.18) * lit), 6.0)
-			var scan := smoothstep(0.0, 0.3, lit) * (1.0 - smoothstep(0.45, 1.0, lit))
-			if scan > 0.0:
-				var inset := (inner_start - outer_start) * (0.25 if i % 2 == 0 else 0.55)
-				draw_line(start + inset, end + inset, Color(color, scan * intensity), 4.0)
+		if Sabacc.perf():
+			return
+		var length := outer_start.distance_to(outer_end)
+		for i in range(0, floori(length / PIXEL_SIZE), 2):
+			var t := (i + 0.5) * PIXEL_SIZE / length
+			var distance := float((i * 17 + i / 6 * 3) % 19) * 0.046
+			var at := outer_start.lerp(outer_end, t) + (inner_start - outer_start) * distance
+			if far_edge:
+				at -= Vector2(PIXEL_SIZE, 0) if vertical_edges else Vector2(0, PIXEL_SIZE)
+			var delay := absf(t - 0.5) * 0.84 + distance * 0.24
+			var lit := smoothstep(delay, delay + 0.32, progress)
+			draw_rect(Rect2(at.floor(), Vector2.ONE * PIXEL_SIZE),
+				Color(color, lit * intensity * (1.0 - distance) * 0.65))
 
 	func _draw_chevrons(end: Vector2, color: Color, strength: float, active: bool) -> void:
 		var direction := origin.direction_to(end)

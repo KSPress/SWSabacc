@@ -26,6 +26,7 @@ var _friendly: Array[String] = []
 var _enemy: Array[String] = []
 var _enemy_mix := 0.0
 var _fade: Tween
+var conquest_faction := -1
 
 
 func preset(location := "") -> Dictionary:
@@ -53,13 +54,25 @@ func _ready() -> void:
 	Cosmetics.changed.connect(func(): changed.emit())
 
 
+func set_conquest_faction(faction: int) -> void:
+	if conquest_faction != faction:
+		conquest_faction = faction
+		changed.emit()
+
+
+func ui_accent(fallback: Color) -> Color:
+	return ConquestGalaxy.FACTIONS[conquest_faction]["color"] if conquest_faction >= 0 else fallback
+
+
 func color_at(index: int = 0) -> Color:
+	if conquest_faction >= 0:
+		return ui_accent(Color.WHITE)
 	if deck_aspects.is_empty():
 		return preset()["accent"]
-	return _aspect_color(deck_aspects[posmod(index, deck_aspects.size())])
+	return aspect_accent(deck_aspects[posmod(index, deck_aspects.size())])
 
 
-func _aspect_color(aspect: String) -> Color:
+static func aspect_accent(aspect: String) -> Color:
 	# Black-on-black outlines vanish. Lift only the decorative Villainy tint;
 	# the printed black aspect icon remains untouched.
 	return Color("9ca4b6") if aspect == "villainy" else Sabacc.aspect_color(aspect).lightened(0.12)
@@ -67,13 +80,13 @@ func _aspect_color(aspect: String) -> Color:
 
 func line_color(index: int = 0) -> Color:
 	var friendly := color_at(index)
-	if _enemy.is_empty():
+	if conquest_faction >= 0 or _enemy.is_empty():
 		return friendly
-	return friendly.lerp(_aspect_color(_enemy[posmod(index, _enemy.size())]), _enemy_mix)
+	return friendly.lerp(aspect_accent(_enemy[posmod(index, _enemy.size())]), _enemy_mix)
 
 
 func backdrop_color(index: int = 0) -> Color:
-	return Cosmetics.emblem_color("", index) if Cosmetics.background() == "emblem" else line_color(index)
+	return Cosmetics.emblem_color("", index) if conquest_faction < 0 and Cosmetics.background() == "emblem" else line_color(index)
 
 
 func begin_match(players: Array) -> void:

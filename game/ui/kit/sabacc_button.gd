@@ -75,7 +75,7 @@ func _accent() -> Color:
 		Style.PRIMARY:
 			return Appearance.color_at(0)
 		Style.EMPIRE:
-			return Sabacc.C_EMPIRE
+			return Appearance.ui_accent(Sabacc.C_EMPIRE)
 		Style.GOLD:
 			return Appearance.color_at(2)
 		Style.GHOST:

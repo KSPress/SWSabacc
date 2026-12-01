@@ -90,6 +90,15 @@ func go(screen: String, p := {}) -> void:
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", 1.0, Sabacc.anim(0.18))
 	await tw.finished
+	var conquest_settings: bool = screen == "settings" and p.get("return_to") == "conquest"
+	var conquest_battle: bool = screen == "match" and p.get("mode") == "conquest"
+	if screen == "conquest" or conquest_battle or conquest_settings:
+		var faction := maxi(0, Appearance.conquest_faction)
+		if Conquest.run and not conquest_settings:
+			faction = int(Conquest.run.state["player"])
+		Appearance.set_conquest_faction(faction)
+	else:
+		Appearance.set_conquest_faction(-1)
 	get_tree().change_scene_to_file(path)
 	await get_tree().process_frame
 	var tw2 := create_tween()

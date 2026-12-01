@@ -31,6 +31,8 @@ static func open(host: Node, p_max_width := 640.0, border := Sabacc.C_GOLD, p_fu
 
 
 func _build(border: Color) -> void:
+	if Appearance.conquest_faction >= 0:
+		theme = UIKit.build_theme()
 	UIKit.fill_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_to_group("back_dismissible")
@@ -39,7 +41,7 @@ func _build(border: Color) -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UIKit.fill_rect(dim)
 	add_child(dim)
-	_panel = UIKit.panel(Color(0.02, 0.05, 0.09, 0.97), border, 14, 12)
+	_panel = UIKit.panel(Color(0.02, 0.05, 0.09, 0.97), Appearance.ui_accent(border), 14, 12)
 	add_child(_panel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 10)

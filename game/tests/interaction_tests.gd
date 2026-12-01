@@ -278,6 +278,8 @@ func _test_campaign_command_board() -> void:
 			return token is TableTokens.TokenButton and token.label == "Intel" and token.tex == TableTokens.texture("intel"))
 		check(has_intel, "Intel appears with its new art in the encounter token tray")
 		await _click(commander, UnitToken.FACE_CENTER / commander.size)
+		check(screen.menu_popup == null, "Tapping a campaign commander leaves the actions closed")
+		await _hold_commander(screen, commander, 1, "campaign-commander-actions")
 		check(screen.menu_popup != null and _button(screen.menu_popup, "Luke Skywalker ·") != null,
 			"Support leader actions remain accessible from the campaign commander")
 		await _shot("campaign-base-command")
@@ -333,18 +335,25 @@ func _test_conquest() -> void:
 	await _go("play", {"selected": 2})
 	await _click(_button(get_tree().current_scene, "Galactic Conquest"))
 	var screen := get_tree().current_scene
+	check(Appearance.color_at() == ConquestGalaxy.FACTIONS[0]["color"], "Empire starts with a white Conquest UI")
+	await _click(_button(screen, "Hutts"))
+	check(screen.title_label.get_theme_color("font_color") == ConquestGalaxy.FACTIONS[2]["color"], "Choosing Hutts tints Conquest green immediately")
 	await _click(_button(screen, "Menu"))
 	var menu := screen._menu as Control
+	check(menu._panel.get_theme_stylebox("panel").border_color == ConquestGalaxy.FACTIONS[2]["color"],
+		"Conquest overlays follow the selected faction")
 	check(_button(menu, "Save / Load") != null and _button(menu, "Options") != null
 		and _button(menu, "New game") != null and _button(menu, "Concede conquest").disabled
 		and _button(menu, "Return to game modes") != null, "Conquest consolidates navigation and disables surrender before a game starts")
 	await _shot("conquest-main-menu")
 	await _click(_button(menu, "Options"))
 	check(get_tree().current_scene._back_target == "conquest", "Conquest options return to the galaxy")
+	check(Appearance.color_at() == ConquestGalaxy.FACTIONS[2]["color"], "Conquest settings keep the current faction color")
 	Router.handle_back()
 	await _wait(0.65)
 	screen = get_tree().current_scene
 	await _click(_button(screen, "Rebels"))
+	check(screen.title_label.get_theme_color("font_color") == ConquestGalaxy.FACTIONS[1]["color"], "Choosing Rebels tints Conquest orange immediately")
 	check(screen._starter == ConquestGalaxy.FACTIONS[1]["leader"] and not "JTL_012" in Conquest.starter_commanders(1),
 		"Rebels can start with default Luke before unlocking another printing")
 	Save.unlock(["JTL_012"])
@@ -739,18 +748,25 @@ func _test_conquest_duel() -> void:
 					inspection = item
 	check(inspection != null, "Holding the commander and following Inspect opens the card")
 	if inspection:
+		var face: TextureButton = inspection._leader_face_preview
+		check(face.visible, "Inspection shows the other leader face in the hologram carousel")
+		var back: bool = inspection._back
+		await _shot("leader-face-carousel-portrait")
+		await _click(face, Vector2(0.12, 0.5))
+		check(inspection._back != back, "Tapping the exposed hologram rotates the alternate leader face into view")
+		var center: Vector2 = inspection._card.get_global_rect().get_center()
+		await _drag(center, center + Vector2(95, 0))
+		await _wait(0.28)
+		check(inspection._back == back, "Dragging across the inspected leader rotates back")
 		inspection.close_overlay()
 		await _wait(0.45)
 	await _size(1280, 720)
 	_check_commander_pair(battle, player, opponent)
 	await _shot("conquest-commanders-landscape")
 	await _click(player, UnitToken.FACE_CENTER / player.size)
-	var epic := _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
-	check(epic != null and epic.disabled and player.inst.power() == 1 and opponent.inst.power() == 1,
-		"Both commanders start with one power and the Epic Action shows its resource gate")
-	if battle.menu_popup:
-		check(_button(battle.menu_popup, "Attack") == null, "The commander menu offers actions and leaves attacks to the power badge")
-		await _click(_button(battle.menu_popup, "Cancel"))
+	check(battle.menu_popup == null and player.inst.power() == 1 and opponent.inst.power() == 1,
+		"Tapping the commander keeps the menu closed and both commanders start with one power")
+	check(Appearance.color_at() == ConquestGalaxy.FACTIONS[1]["color"], "Conquest battles use the player's faction UI accent")
 	var before: int = enemy.damage
 	await _drag(player.center_global(), opponent.center_global())
 	check(enemy.damage == before, "Dragging the commander's artwork does not attack")
@@ -765,7 +781,7 @@ func _test_conquest_duel() -> void:
 	player.inst.damage = 10
 	var hp := player.inst.remaining_hp()
 	await _hold_commander(battle, player, 1, "commander-gesture-landscape")
-	epic = _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
+	var epic := _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
 	check(epic != null and not epic.disabled, "The printed threshold unlocks the commander's Epic Action")
 	if epic and not epic.disabled:
 		await _shot("conquest-epic-command")
@@ -786,6 +802,9 @@ func _hold_commander(battle: Control, token: UnitToken, choice: int, screenshot:
 	if gesture.visible:
 		var inspect_edge := Vector2(1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, 1)
 		var action_edge := Vector2(bounds.size.x - 1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, bounds.size.y - 1)
+		var identity := Appearance.aspects_for([{"aspects": token.inst.aspects()}])
+		check(gesture.colors[0] == Appearance.aspect_accent(identity[0]) and gesture.colors[1] == Appearance.aspect_accent(identity[1]),
+			"The glow uses the commander's aspects")
 		check(gesture.zones[0].has_point(inspect_edge) and gesture.zones[1].has_point(action_edge)
 			and gesture.aim(bounds.get_center()) == -1, "Only the requested screen edges accept the hold gesture")
 	var finish := gesture.position_labels[choice] if gesture.visible else start

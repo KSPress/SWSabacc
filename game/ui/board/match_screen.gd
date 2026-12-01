@@ -138,7 +138,7 @@ func _build() -> void:
 	else:
 		enemy_hand_label = UIKit.fit_label(UIKit.label("", 16, Sabacc.C_DIM))
 	ui_layer.add_child(enemy_hand_label)
-	tracker = UIKit.fit_label(UIKit.label("", 18, Sabacc.C_GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	tracker = UIKit.fit_label(UIKit.label("", 18, Appearance.ui_accent(Sabacc.C_GOLD), HORIZONTAL_ALIGNMENT_CENTER))
 	tracker.add_theme_constant_override("outline_size", 6)
 	tracker.add_theme_color_override("font_outline_color", Color.BLACK)
 	ui_layer.add_child(tracker)
@@ -187,7 +187,7 @@ func _build() -> void:
 	hand.card_drag_moved.connect(_on_hand_drag_moved)
 	hand.card_dropped.connect(_on_hand_drop)
 	# prompt bar for board targeting
-	prompt_bar = UIKit.panel(Color(0.02, 0.05, 0.09, 0.92), Sabacc.C_GOLD, 12, 10)
+	prompt_bar = UIKit.panel(Color(0.02, 0.05, 0.09, 0.92), Appearance.ui_accent(Sabacc.C_GOLD), 12, 10)
 	prompt_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ph := HBoxContainer.new()
 	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1155,14 +1155,13 @@ func _on_token_pressed(tok: UnitToken) -> void:
 	if prompt_bar.visible and not m.pending.is_empty():
 		_toggle_target(tok.inst.uid)
 		return
+	if tok.command_input:
+		return
 	if not m.can_act(HUMAN):
 		InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
 		return
 	if _selected and tok.inst.controller != HUMAN:
 		_try_attack(_selected, tok.inst.uid)
-		return
-	if tok.command_input:
-		_show_commander_actions(tok)
 		return
 	var attacks := _legal_for(tok.inst.uid, "attack")
 	var abilities := _legal_for(tok.inst.uid, "ability")
@@ -1175,7 +1174,7 @@ func _on_token_pressed(tok: UnitToken) -> void:
 	InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
 
 
-func _show_commander_actions(tok: UnitToken, use_gesture := false) -> void:
+func _show_commander_actions(tok: UnitToken) -> void:
 	var legal := m.legal_actions(HUMAN)
 	var options: Array = []
 	for source in [tok.inst] + tok.inst.upgrades:
@@ -1196,7 +1195,7 @@ func _show_commander_actions(tok: UnitToken, use_gesture := false) -> void:
 		options.append(["Epic Action · %d base power, +%d battle HP" % [strength["power"], strength["hp"]], epic, reason])
 	options.append_array(_support_options())
 	var available := options.filter(func(option): return option.size() < 3 or str(option[2]).is_empty())
-	if use_gesture and available.size() == 1 and available[0][1].get("a") == "ability" and available[0][1].get("uid") == tok.inst.uid:
+	if available.size() == 1 and available[0][1].get("a") == "ability" and available[0][1].get("uid") == tok.inst.uid:
 		_act(available[0][1])
 		return
 	if options.is_empty():
@@ -1207,7 +1206,7 @@ func _show_commander_actions(tok: UnitToken, use_gesture := false) -> void:
 
 func _on_command_hold_started(tok: UnitToken, at: Vector2) -> void:
 	_held_commander = tok
-	_command_gesture.configure(at, get_viewport_rect().size, portrait, not busy and m.can_act(HUMAN))
+	_command_gesture.configure(at, get_viewport_rect().size, portrait, not busy and m.can_act(HUMAN), tok.inst.aspects())
 
 
 func _on_command_hold_moved(tok: UnitToken, at: Vector2) -> void:
@@ -1225,7 +1224,7 @@ func _on_command_hold_released(tok: UnitToken, at: Vector2) -> void:
 			InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
 		1:
 			if not busy and m.pending.is_empty():
-				_show_commander_actions(tok, true)
+				_show_commander_actions(tok)
 
 
 func _select_attacker(tok: UnitToken) -> void:
@@ -1496,7 +1495,7 @@ func _unit_menu(tok: UnitToken, can_attack: bool, abilities: Array) -> void:
 func _popup_menu(anchor: Rect2, opts: Array) -> void:
 	if menu_popup:
 		menu_popup.queue_free()
-	menu_popup = UIKit.panel(Color(0.03, 0.06, 0.1, 0.97), Sabacc.C_GOLD, 12, 12)
+	menu_popup = UIKit.panel(Color(0.03, 0.06, 0.1, 0.97), Appearance.ui_accent(Sabacc.C_GOLD), 12, 12)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	var vs := get_viewport_rect().size

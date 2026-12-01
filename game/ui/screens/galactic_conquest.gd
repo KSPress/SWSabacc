@@ -42,6 +42,7 @@ var _trade_rendezvous := Vector2i(-1, -1)
 
 
 func build() -> void:
+	_faction = maxi(0, Appearance.conquest_faction)
 	set_header("Galactic Conquest", "")
 	_account_credit.hide()
 	var menu := SabaccButton.make("Menu", SabaccButton.Style.GHOST)
@@ -181,6 +182,7 @@ func _clear() -> void:
 
 func _show_setup() -> void:
 	_clear()
+	_set_faction_theme(_faction)
 	_faction_buttons.clear()
 	_map_buttons.clear()
 	var scroll := ScrollContainer.new()
@@ -245,10 +247,22 @@ func _show_setup() -> void:
 	_on_resize()
 
 
+func _set_faction_theme(faction: int) -> void:
+	Appearance.set_conquest_faction(faction)
+	theme = UIKit.build_theme()
+	var color := Appearance.color_at()
+	title_label.add_theme_color_override("font_color", color)
+	var subtitle := title_label.get_parent().get_child(1) as Label
+	subtitle.add_theme_color_override("font_color", Color(color, 0.58))
+
+
 func _update_setup() -> void:
+	_set_faction_theme(_faction)
+	_leader_name.add_theme_color_override("font_color", Appearance.color_at())
 	var emblem := _treasury.get_child(0) as TextureRect
 	emblem.texture = load("res://assets/conquest/icons/%s.png" % GALAXY.FACTION_ICONS[_faction])
 	emblem.modulate = GALAXY.FACTIONS[_faction]["color"]
+	_treasury.get_node("Amount").add_theme_color_override("font_color", emblem.modulate)
 	for index in _faction_buttons.size():
 		_faction_buttons[index].set_pressed_no_signal(index == _faction)
 	for index in _map_buttons.size():
@@ -316,6 +330,7 @@ func _show_galaxy() -> void:
 	_clear()
 	var run := Conquest.run
 	var faction := int(run.state["player"])
+	_set_faction_theme(faction)
 	_fleet_index = mini(_fleet_index, run.fleets(faction).size() - 1)
 	if not run.state["worlds"].has(_selected):
 		_selected = run.fleet(faction)["world"]
@@ -329,7 +344,7 @@ func _show_galaxy() -> void:
 	_toolbar.add_theme_constant_override("separation", 10)
 	_root.add_child(_toolbar)
 	_toolbar.resized.connect(_queue_overlay_layout)
-	_status = UIKit.label("", 20, Sabacc.C_GOLD)
+	_status = UIKit.label("", 20, Appearance.color_at())
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toolbar.add_child(_status)
@@ -377,7 +392,7 @@ func _show_galaxy() -> void:
 	add_child(_map)
 	move_child(_map, body.get_index())
 	UIKit.fill_rect(_map)
-	_command_panel = UIKit.panel(Color("#0c1925"), Color("#416c84"), 12, 10)
+	_command_panel = UIKit.panel(Color("#0c1925"), Color(Appearance.color_at(), 0.72), 12, 10)
 	_command_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	body.add_child(_command_panel)
 	_command_scroll = ScrollContainer.new()
@@ -606,7 +621,7 @@ func _show_fleet_notice(run: ConquestRun, faction: int) -> void:
 		var layer := CanvasLayer.new()
 		layer.layer = 42
 		add_child(layer)
-		var banner := UIKit.panel(Color("#142b3b"), Sabacc.C_GOLD, 12, 10)
+		var banner := UIKit.panel(Color("#142b3b"), Appearance.color_at(), 12, 10)
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		banner.add_child(UIKit.label("New fleet available · %d planets" % milestone, 20, Sabacc.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		layer.add_child(banner)
@@ -627,7 +642,7 @@ func _show_fleet_notice(run: ConquestRun, faction: int) -> void:
 
 
 func _conquest_modal(width: float) -> ModalPanel:
-	var modal := ModalPanel.open(self, width, Sabacc.C_GOLD)
+	var modal := ModalPanel.open(self, width, Appearance.color_at())
 	var run := Conquest.run
 	var faction := int(run.state["player"]) if run else _faction
 	var balance := UIKit.conquest_treasury(faction, int(run.state["factions"][faction]["credits"]) if run else 120)
