@@ -582,10 +582,11 @@ func test_playable_commander() -> void:
 	check(armor.attached_to == vader and armor in vader.upgrades and vader.max_hp() == max_hp + armor.printed_hp(),
 		"Attached upgrades modify the same health used by the base")
 	var before := vader.damage
+	var counter := vader.power()
 	m.begin_attack(xwing, vader)
 	m.pump()
-	check(vader.damage == before + xwing.printed_power() and xwing.damage == 0 and luke.damage == 0,
-		"An ordinary base attack damages the commander without defensive retaliation")
+	check(vader.damage == before + xwing.printed_power() and xwing.damage == counter and luke.damage == 0,
+		"A space unit can attack the opposing ground commander and takes defensive retaliation")
 	m.attach_token(vader, "shield")
 	check(m.deal_damage(m.players[0].base, 4, null) == 0 and vader.shield_count() == 0,
 		"A shield attached to the unit protects it from base damage")

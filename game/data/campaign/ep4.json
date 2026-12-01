@@ -1110,6 +1110,7 @@
       "alignment": "heroism",
       "ruleset": "campaign",
       "board_theme": "saga_falcon_halls",
+      "map_background": "saga_deathstar_hangar",
       "leader_options": [
         "SOR_017",
         "SOR_003"

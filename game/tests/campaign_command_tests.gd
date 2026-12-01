@@ -77,6 +77,9 @@ func _init() -> void:
 	_check(battle.tokens.any(func(token): return token["id"] == "intel"), "The Tractor Beam Controls encounter offers Intel")
 	var intel: Dictionary = Tokens.resolve(["intel"])[0]
 	_check(intel["effects"] == Tokens.PLAN["effects"], "Campaign Intel draws and bottoms one card")
+	_test_hangar_duel(chapter)
+	_test_commander_retaliation()
+	_test_thermal_detonator()
 	print("CAMPAIGN COMMAND: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -94,6 +97,104 @@ func _match(chapter: Dictionary, node_id: String, run: Dictionary) -> Match:
 	var battle := Match.new()
 	battle.setup(lib, config)
 	return battle
+
+
+func _test_hangar_duel(chapter: Dictionary) -> void:
+	var game := _match(chapter, "boss", CampaignRun.start(chapter, "SOR_003", 41))
+	game.objective.on_round_end(game)
+	var attacks := game.events.filter(func(event): return event.get("duel_round", 0) == game.round_num)
+	_check(attacks.size() == 2, "The hangar duel produces two scripted strikes")
+	if attacks.size() == 2:
+		_check(AttackStyle.of(game.card(attacks[0]["a"])) == {"style": "saber", "palette": "red"}
+			and AttackStyle.of(game.card(attacks[1]["a"])) == {"style": "saber", "palette": "blue"},
+			"The scripted Vader and Obi-Wan attacks use their lightsaber colors in the duel lane")
+
+
+func _test_commander_retaliation() -> void:
+	for format in ["campaign", "conquest"]:
+		var game := _combat_match(format, "SOR_010")
+		var attacker := _unit(game, "SOR_095", 0)
+		var defender: CardInst = game.players[1].base
+		defender.command_power_bonus = 1
+		defender.exhausted = true
+		_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": defender.uid})
+			and attacker.damage == 2 and defender.damage == attacker.power()
+			and game.base_attacked_this_phase[1],
+			"%s commanders retaliate with current power while retaining base attack triggers" % format)
+
+	var game := _combat_match("campaign", "SOR_010")
+	var attacker := _unit(game, "SOR_095", 0)
+	var defender: CardInst = game.players[1].base
+	defender.damage = defender.max_hp() - 1
+	defender.command_power_bonus = attacker.max_hp() - 1
+	_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": defender.uid})
+		and attacker.zone == "discard" and game.winner == 0,
+		"A commander retaliates even when the attack is lethal")
+
+	game = _combat_match("conquest", "SOR_010")
+	attacker = _unit(game, "SOR_095", 0)
+	defender = game.players[1].base
+	game.attach_token(defender, "experience")
+	game.attach_token(attacker, "shield")
+	_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": defender.uid})
+		and attacker.shield_count() == 0 and attacker.damage == 0 and defender.damage > 0,
+		"Shields absorb a commander's combat retaliation")
+
+	game = _combat_match("conquest", "SOR_010")
+	attacker = _unit(game, "SOR_095", 0)
+	defender = game.players[1].base
+	defender.damage = defender.max_hp() - 1
+	attacker.mods.append({"abilities": [{"trigger": "constant", "flag": "first_strike"}]})
+	_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": defender.uid})
+		and attacker.damage == 0 and game.winner == 0,
+		"A lethal first strike prevents the commander's retaliation")
+
+	game = _combat_match("premier")
+	attacker = _unit(game, "SOR_095", 0)
+	defender = game.players[1].base
+	_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": defender.uid})
+		and attacker.damage == 0 and defender.damage > 0,
+		"Ordinary bases still take damage without counterattacking")
+
+
+func _test_thermal_detonator() -> void:
+	for was_ready in [true, false]:
+		var game := _combat_match("campaign")
+		var attacker := _unit(game, "TWI_230", 0)
+		var other_ground := _unit(game, "TWI_230", 0)
+		var ship := _unit(game, "SOR_132", 0)
+		var host := _unit(game, "SOR_095", 1)
+		host.exhausted = not was_ready
+		var upgrade := game._new_inst("LAW_201", 1)
+		game.attach_upgrade(upgrade, host)
+		attacker.mods.append({"p": host.max_hp(), "h": 10})
+		_check(game.do_action({"a": "attack", "uid": attacker.uid, "target": host.uid})
+			and host.zone == "discard" and upgrade.zone == "discard", "Combat defeats the Thermal Detonator host")
+		_check(other_ground.damage == (2 if was_ready else 0) and ship.damage == 0,
+			"Thermal Detonator damages enemy ground units only when its host was ready")
+		_check(game.log_lines.any(func(line): return line.begins_with("Thermal Detonator did not trigger")) == (not was_ready),
+			"The battle log explains when exhaustion prevents the detonation")
+
+
+func _combat_match(format: String, opposing_leader := "") -> Match:
+	var game := Match.new()
+	var rules := RuleSet.campaign() if format == "campaign" else RuleSet.premier()
+	rules.name = format
+	rules.allow_mulligan = false
+	rules.starting_resources = 0
+	game.setup(lib, {"rules": rules, "seed": 31, "first": 0, "players": [
+		{"leader": "SOR_017", "base": "SOR_023", "command_hp": 20 if format != "premier" else 0,
+			"deck": ["SOR_095", "SOR_095", "SOR_095", "SOR_095", "SOR_095", "SOR_095"]},
+		{"leader": opposing_leader, "base": "SOR_023", "command_hp": 20 if not opposing_leader.is_empty() else 0,
+			"deck": ["SOR_095", "SOR_095", "SOR_095", "SOR_095", "SOR_095", "SOR_095"]},
+	]})
+	return game
+
+
+func _unit(game: Match, id: String, controller: int) -> CardInst:
+	var unit := game._new_inst(id, controller)
+	game._put_in_play(unit, unit.arena(), false, false)
+	return unit
 
 
 func _check(ok: bool, message: String) -> void:

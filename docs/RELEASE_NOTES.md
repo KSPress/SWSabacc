@@ -1,3 +1,10 @@
+SWU Sabacc 8.4.3
+
+- Episode IV Chapter 2 uses the Death Star hangar on its chapter map. The Filthy Dianoga fight uses the trash compactor art, and Obi-Wan and Vader use lightsaber animations in the finale.
+- Commanders in Saga and Galactic Conquest retaliate against attackers with their current power.
+- The battle log explains when Thermal Detonator is prevented by an exhausted host.
+
+
 SWU Sabacc 8.4.2
 
 - Saga Campaign now has three playable chapters in each of Episodes I–VI, with branching routes, randomized encounters, and themed deck rewards.

@@ -2491,12 +2491,14 @@ func resolve_combat(ctx := {}) -> int:
 		if t == null or (not t.in_play() and t.zone != "base"):
 			return Effects.DONE
 		var base_attack: bool = attack.get("base_attack", t.zone == "base")
-		var defender_first: bool = attack.get("defender_strikes_first", false) and not base_attack
+		var can_retaliate := not base_attack or t.is_commander()
+		var defender_first: bool = attack.get("defender_strikes_first", false) and can_retaliate
 		attack["combat_had_overwhelm"] = a.has_kw("overwhelm")
 		var packet := Effects.damage_packet(a, t.power(), t, false, true) if defender_first else Effects.damage_packet(t, attack_power, a, false, true)
 		ctx["combat_flow"] = {"step": "first_counter" if defender_first else "attack", "packet": packet,
-			"defender_first": defender_first, "attacker_first": not base_attack and not defender_first and _attacker_deals_first(a, t),
-			"retaliation": t.power(), "remaining": t.remaining_hp(), "base_attack": base_attack, "trigger_frames": []}
+			"defender_first": defender_first, "attacker_first": can_retaliate and not defender_first and _attacker_deals_first(a, t),
+			"can_retaliate": can_retaliate, "retaliation": t.power(), "remaining": t.remaining_hp(),
+			"base_attack": base_attack, "base_damage": 0, "trigger_frames": []}
 	var flow: Dictionary = ctx["combat_flow"]
 	while true:
 		var dealt = Effects.resolve_damage_packet(self, flow["packet"], ctx, flow["trigger_frames"])
@@ -2515,27 +2517,28 @@ func resolve_combat(ctx := {}) -> int:
 				continue
 			"attack":
 				var original_target: bool = flow["packet"]["target"] == t.uid
-				if flow["base_attack"]:
-					frames.append_array(flow["trigger_frames"])
-					if dealt > 0 and original_target:
-						_notify_base_combat_damage(a, t, dealt)
-					break
 				if dealt > 0 and original_target:
-					attack["excess_damage"] = maxi(0, int(dealt) - int(flow["remaining"]))
-					attack["combat_unit_uid"] = t.uid
-					if not t.is_leader_unit():
-						attack["nonleader_combat_uid"] = t.uid
+					if flow["base_attack"]:
+						flow["base_damage"] = dealt
+					else:
+						attack["excess_damage"] = maxi(0, int(dealt) - int(flow["remaining"]))
+						attack["combat_unit_uid"] = t.uid
+						if not t.is_leader_unit():
+							attack["nonleader_combat_uid"] = t.uid
 				flow["follow_through"] = events.size()
 				if flow["attacker_first"] and _would_defeat_from_hp(t):
 					var depth := frames.size()
 					defeat(t)
 					Effects._hold_created_frames(self, depth, flow["trigger_frames"])
-				elif not flow["defender_first"]:
+				elif flow["can_retaliate"] and not flow["defender_first"]:
 					flow["packet"] = Effects.damage_packet(a, t.power() if flow["attacker_first"] else flow["retaliation"], t, false, true)
 					flow["step"] = "retaliation"
 					continue
 		frames.append_array(flow["trigger_frames"])
-		if not t.is_commander():
+		if flow["base_attack"]:
+			if flow["base_damage"] > 0:
+				_notify_base_combat_damage(a, t, flow["base_damage"])
+		elif not t.is_commander():
 			_overwhelm(a, int(attack.get("excess_damage", 0)), flow["follow_through"])
 		break
 	ctx.erase("combat_flow")

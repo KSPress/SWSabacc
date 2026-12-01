@@ -15,7 +15,7 @@ var _start_box: VBoxContainer
 func build() -> void:
 	chapter = CardDB.chapter(Router.params.get("chapter_id", "ep4_ch1_tatooine"))
 	set_header("Ep %s · %s" % [CampaignFlow.episode_data(int(chapter.get("episode", 4))).get("roman", ""), chapter.get("title", "")], "episodes")
-	bg.set_location(chapter.get("board_theme", "space"))
+	bg.set_location(chapter.get("map_background", chapter.get("board_theme", "space")))
 	run = Save.run()
 	var active: bool = run.get("chapter", "") == chapter["id"] and run.get("status", "") == "active"
 	if not active or CampaignFlow.needs_new_route(run, chapter):
@@ -24,7 +24,8 @@ func build() -> void:
 		if CampaignRun.update_starter_deck(run, chapter):
 			Save.set_run(run)
 		chapter = CampaignRun.route(chapter, run)
-		bg.set_location(CampaignRun.scene_for(run, chapter, CampaignRun.node_by_id(chapter, run.get("current", ""))))
+		if not chapter.has("map_background"):
+			bg.set_location(CampaignRun.scene_for(run, chapter, CampaignRun.node_by_id(chapter, run.get("current", ""))))
 		_build_map()
 
 
@@ -256,7 +257,8 @@ func _open_node(n: Dictionary) -> void:
 	if n["id"] == "cantina_war":
 		Router.go("sabacc_war", {"chapter_id": chapter["id"], "node_id": n["id"]})
 		return
-	bg.set_location(CampaignRun.scene_for(run, chapter, n))
+	if not chapter.has("map_background"):
+		bg.set_location(CampaignRun.scene_for(run, chapter, n))
 	var mp := ModalPanel.open(self, 620.0, Sabacc.C_EMPIRE if n.get("type") == "boss" else Sabacc.C_GOLD)
 	mp.dismiss_on_backdrop = true
 	_panel = mp

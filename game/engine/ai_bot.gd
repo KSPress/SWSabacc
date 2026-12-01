@@ -116,6 +116,9 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 					s += 100.0
 				elif me.ai_level >= 2 and dmg * 2 >= foe.base_remaining():
 					s += 1.8
+				if t.is_commander() and at.shield_count() == 0:
+					var counter := t.power()
+					s -= (unit_value(at) if counter >= at.remaining_hp() else counter * 0.2) * w["keep_units"]
 				return s + 0.2
 			var ap := at.power(true)
 			var dp := t.power()

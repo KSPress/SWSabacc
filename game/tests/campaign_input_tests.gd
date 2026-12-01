@@ -6,6 +6,7 @@ func _run() -> void:
 	Save.data = Save.default_data()
 	if only == "saga-campaigns":
 		await _test_saga_menu_and_completion()
+		await _test_deathstar_backgrounds()
 		print("SAGA INPUT: %d checks, %d failed" % [checks, failures])
 		if failures:
 			get_tree().quit(1)
@@ -571,3 +572,43 @@ func _test_saga_menu_and_completion() -> void:
 	await _go("reward", result)
 	var rewards := get_tree().current_scene
 	check(_button(rewards, "Campaign pack earned") != null, "The story completion screen links to the earned pack")
+
+
+func _test_deathstar_backgrounds() -> void:
+	var chapter := CardDB.chapter("ep4_ch2_deathstar")
+	var route_params := {"chapter_id": chapter["id"]}
+	Save.set_run({})
+	await _go("chapter", route_params)
+	check(get_tree().current_scene.bg._location == "saga_deathstar_hangar",
+		"The Death Star chapter opens on the hangar")
+
+	var run := CampaignRun.start(chapter, chapter["leader_options"][0], 37)
+	var routed := CampaignRun.route(chapter, run)
+	var edges: Dictionary = routed["map"]["edges"]
+	for predecessor in edges:
+		if "garbage_compactor" in edges[predecessor]:
+			run["current"] = predecessor
+			break
+	Save.set_run(run)
+	await _go("chapter", route_params)
+	var screen := get_tree().current_scene
+	screen._open_node(CampaignRun.node_by_id(routed, "garbage_compactor"))
+	check(screen.bg._location == "saga_deathstar_hangar", "Previewing the compactor keeps the map in the hangar")
+	await _wait(0.5)
+	var engage := _button(screen, "Engage")
+	check(engage != null, "Filthy Dianoga encounter can be entered from the map")
+	if engage == null:
+		return
+	await _click(engage)
+	await _wait(0.5)
+	var battle := get_tree().current_scene
+	check(Router.params.get("theme") == "saga_ep4_trash_compactor"
+		and battle.theme_bg._film.texture == Cosmetics.background_texture("saga_ep4_trash_compactor")
+		and battle.theme_bg._film.texture != null,
+		"The Filthy Dianoga battle uses the trash compactor art")
+
+	run["current"] = "garbage_compactor"
+	Save.set_run(run)
+	await _go("chapter", route_params)
+	check(get_tree().current_scene.bg._location == "saga_deathstar_hangar",
+		"The Death Star chapter returns to the hangar after the compactor fight")

@@ -34,6 +34,10 @@ static func _exec(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 	if e.get("if_not_did", false) and ctx.get("did", false):
 		return DONE
 	if e.has("if") and not ctx.has("_choice") and not condition(m, e["if"], ctx):
+		if e["if"].get("was_ready_when_defeated", false) and not ctx.get("lki_ready", false):
+			var upgrade := m.card(ctx.get("grant_source", 0))
+			if upgrade:
+				m._log("%s did not trigger because %s was exhausted." % [upgrade.name(), ctx["name"]])
 		ctx["did"] = false
 		return DONE
 	if e.get("unit_defender", false):
@@ -4036,7 +4040,7 @@ static func _system(m: Match, e: Dictionary, ctx: Dictionary) -> int:
 		"_choose_combat_order":
 			var attacker := m.card(m.attack.get("a", 0))
 			var defender := m.card(m.attack.get("t", 0))
-			if not attacker or not defender or not attacker.in_play() or not defender.in_play() or m.attack.get("combat_cancelled", false) or m.attack.get("base_attack", false):
+			if not attacker or not defender or not attacker.in_play() or not defender.in_play() or m.attack.get("combat_cancelled", false):
 				return DONE
 			if not attacker.has_constant("may_defender_strike_first"):
 				return DONE
