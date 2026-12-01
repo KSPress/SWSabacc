@@ -40,12 +40,14 @@ func _run() -> void:
 	Save.data = Save.default_data()
 	Sabacc.settings["anim_speed"] = 1.0
 	Sabacc.settings["perf_mode"] = false
-	if only in ["conquest", "conquest-duel"]:
+	if only in ["conquest", "conquest-duel", "conquest-raiders"]:
 		if only == "conquest":
 			await _test_conquest()
-		else:
+		elif only == "conquest-duel":
 			await _size(390, 844)
 			await _test_conquest_duel()
+		else:
+			await _test_raider_map()
 		print("CONQUEST INPUT: %d checks, %d failed" % [checks, failures])
 		if failures:
 			get_tree().quit(1)
@@ -678,7 +680,7 @@ func _test_shared_orbit(map: Control) -> void:
 	var previous_zoom: float = map.zoom
 	map.zoom = map.ZOOM_MIN
 	map._layout_fleets(1)
-	check(map._fleet_positions.size() == 9, "All allied and enemy fleets are visible at the same orbit")
+	check(map._fleet_positions.size() == 3 * ConquestGalaxy.FACTIONS.size(), "All allied and enemy fleets are visible at the same orbit")
 	var boxes: Array[Rect2] = []
 	for key in map._fleet_positions:
 		var center: Vector2 = map._fleet_positions[key][1]
@@ -712,6 +714,45 @@ func _conquest_drag_commander(screen: Control, world: String, touch := false) ->
 	else:
 		await _drag(start, finish)
 	await _wait(0.2)
+
+
+func _test_raider_map() -> void:
+	await _size(1280, 720)
+	var galaxy := ConquestGalaxy
+	Conquest.run = ConquestRun.start(CardDB.lib, 0, 8, 381, "", false)
+	var run := Conquest.run
+	for faction in galaxy.PLAYER_FACTIONS:
+		run.state["factions"][faction]["next_order"] = 9999
+	for faction in [galaxy.SHADOW_COLLECTIVE, galaxy.ANCIENT_SITH]:
+		run.state["factions"][faction]["raid_at"] = 0.0
+	run.tick(0.01)
+	var shadow := run.fleet(galaxy.SHADOW_COLLECTIVE)
+	var sith := run.fleet(galaxy.ANCIENT_SITH)
+	if shadow["route"].is_empty() or sith["route"].is_empty():
+		check(false, "Both raiders spawn")
+		return
+	var target: String = shadow["route"][0]
+	run.state["worlds"][target]["owner"] = 0
+	Conquest.persist()
+	await _go("conquest")
+	var screen := get_tree().current_scene
+	var map: Control = screen._map
+	map.center_on(target)
+	await _wait(0.55)
+	check(map._fleet_positions.has(Vector2i(galaxy.SHADOW_COLLECTIVE, 0))
+		and map._fleet_positions.has(Vector2i(galaxy.ANCIENT_SITH, 0)), "Originless raids are visible on the map")
+	check(map._symbols.get("shadow-raiders") is Texture2D and map._symbols.get("ancient-sith") is Texture2D,
+		"Both raider fleets render the supplied insignia")
+	await _shot("conquest-hyperspace-raiders")
+	run.tick(ConquestRun.RAIDER_APPROACH_TIME)
+	Conquest.persist()
+	await _wait(0.35)
+	var alert: Control = screen._attack_alert
+	var key := run.incoming_attack()
+	check(not key.is_empty() and run.state["battles"][key]["attacker"] == galaxy.SHADOW_COLLECTIVE
+		and alert != null and _button(alert, "Defend planet") != null,
+		"A pirate attack on the player opens the normal defense prompt")
+	await _shot("conquest-raider-incoming")
 
 
 func _test_conquest_duel() -> void:

@@ -12,7 +12,7 @@ func _init() -> void:
 		var campaign := _fixed_run(0, count, 41)
 		check(campaign.state["worlds"].size() == count, "world count %d" % count)
 		check(campaign.fleet(0)["cards"].size() == 22, "starting fleet")
-		for faction in ConquestGalaxy.FACTIONS.size():
+		for faction in ConquestGalaxy.PLAYER_FACTIONS:
 			var cards: Array = campaign.fleet(faction)["cards"]
 			check(campaign._fitted_cards([], cards) == cards, "starting fleet obeys duplicate caps")
 			check(cards.count(["SOR_136", "SOR_053", "TWI_256"][faction]) == 1, "starter has its faction weapon")
@@ -126,6 +126,8 @@ func _init() -> void:
 	test_command_retreat()
 	test_voluntary_withdrawal()
 	test_local_catalogs()
+	test_themed_worlds()
+	test_raider_arrivals()
 	test_dathomir_commanders()
 	test_kamino_commanders()
 	test_official_conquest_save()
@@ -1088,3 +1090,99 @@ func test_final_capture() -> void:
 		and "satellite" not in run.state["worlds"]["Corellia"]["facilities"], "capture clears the old owner's pending construction")
 	check(run.finish_battle(keys[0], incoming, true).is_empty() and run.state["worlds"]["Mandalore"]["owner"] == 0,
 		"a queued invasion cannot alter ownership after the final capture")
+
+func test_themed_worlds() -> void:
+	var run := _fixed_run(0, 32, 81)
+	for entry in [
+		[0, "Jedha", ["SOR_001", "LAW_008"], ["SOR_033", "LAW_178"], ["SOR_145"]],
+		[1, "Jedha", ["SOR_018", "SOR_013", "SOR_004"], ["SOR_145", "LAW_119"], ["LAW_178"]],
+		[0, "Tantiss", ["HMW_003"], ["HMW_064", "SHD_087"], ["SHD_198"]],
+		[1, "Tantiss", ["SHD_009", "HMW_006"], ["SHD_198", "SHD_154", "SHD_102", "TWI_144"], ["HMW_064"]],
+		[0, "Jakku", ["LOF_001", "SHD_011", "LOF_006"], ["JTL_134", "JTL_132"], ["SHD_153"]],
+		[1, "Jakku", ["SHD_004", "SHD_003", "JTL_013"], ["SHD_153", "LAW_095"], ["JTL_134"]],
+	]:
+		var faction: int = entry[0]
+		var world: String = entry[1]
+		run.state["worlds"][world]["owner"] = faction
+		run.state["worlds"][world]["facilities"] = ["troopers", "fighters"]
+		var choices := run.eligible_commanders(faction, world)
+		var local := run.factory_catalog(faction, world, true)
+		var factory := run.factory_catalog(faction, world)
+		check(entry[2].all(func(id): return id in choices) and choices.all(func(id):
+			return ConquestGalaxy.fits_alignment(lib.get_card(id), faction)), world + " offers the right official commanders by occupier")
+		check(entry[3].all(func(id): return id in local) and entry[4].all(func(id): return id not in local),
+			world + " local production follows the occupier's media roster")
+		check(not factory.is_empty() and factory.all(func(id):
+			return ConquestGalaxy.themed_card(lib.get_card(id), world, faction)), world + " factories stay within the same roster")
+		check(not run.can_manufacture(faction, world, entry[4][0], true), world + " enforcement blocks enemy production")
+	for faction in [0, 1]:
+		var alignment := "villainy" if faction == 0 else "heroism"
+		var mandalorians := run.eligible_commanders(faction, "Mandalore")
+		check(mandalorians.all(func(id): return alignment in lib.get_card(id)["aspects"])
+			and "TWI_010" not in mandalorians and "SEC_005" not in mandalorians,
+			"Mandalore commanders match the capturing faction and current era")
+		run.state["worlds"]["Mandalore"]["owner"] = faction
+		var local := run.factory_catalog(faction, "Mandalore", true)
+		check(("ASH_097" in local) == (faction == 0) and ("ASH_062" in local) == (faction == 1),
+			"Mandalore produces Gideon's and Din Djarin's units for the corresponding owners")
+
+
+func test_raider_arrivals() -> void:
+	var run := _fixed_run(0, 8, 381)
+	var galaxy := ConquestGalaxy
+	var old_state := run.state.duplicate(true)
+	old_state["factions"].resize(galaxy.PLAYER_FACTIONS)
+	old_state["intel"].resize(galaxy.PLAYER_FACTIONS)
+	var old_run := ConquestRun.new(lib, old_state)
+	check(old_run.state["factions"].size() == galaxy.FACTIONS.size() and old_run.state["intel"].size() == galaxy.FACTIONS.size(),
+		"Loading a three-faction save schedules the new rivals")
+	for faction in galaxy.PLAYER_FACTIONS:
+		run.state["factions"][faction]["next_order"] = 9999
+	for faction in [galaxy.SHADOW_COLLECTIVE, galaxy.ANCIENT_SITH]:
+		check(run.fleet(faction)["world"].is_empty() and run.held_worlds(faction) == 0 and run.fleet(faction)["cards"].is_empty(),
+			"The raider has no homeworld or standing fleet at launch")
+		run.state["factions"][faction]["raid_at"] = 2.0
+	run.tick(1.0)
+	check(run.fleet(galaxy.SHADOW_COLLECTIVE)["route"].is_empty(), "No fleet launches ahead of its scheduled emergence")
+	run.tick(1.0)
+	var first := run.fleet(galaxy.SHADOW_COLLECTIVE)
+	var second := run.fleet(galaxy.ANCIENT_SITH)
+	check(first["leader"] == "TS26_003" and second["leader"] == "LOF_017" and first["world"].is_empty() and second["world"].is_empty()
+		and first["route"].size() == 1 and second["route"].size() == 1 and first["route"] != second["route"],
+		"Maul and Revan lead inbound fleets with separate targets and no origin planet")
+	if first["route"].is_empty() or second["route"].is_empty():
+		return
+	for faction in [galaxy.SHADOW_COLLECTIVE, galaxy.ANCIENT_SITH]:
+		var cards: Array = run.fleet(faction)["cards"]
+		check(cards.size() >= ConquestRun.MIN_FLEET and run._fitted_cards([], cards) == cards
+			and cards.all(func(id): return galaxy.raider_card(lib.get_card(id), faction)),
+			"Raider deck is playable, aligned, official and within the copy limit")
+	check(["LAW_249", "SHD_029", "SEC_088"].all(func(id): return id in first["cards"])
+		and ["LOF_234", "LOF_131"].all(func(id): return id in second["cards"]),
+		"Shadow Collective brings multiple syndicates and Ancient Sith includes both eras")
+	var restored := ConquestRun.new(lib, JSON.parse_string(JSON.stringify(run.state)))
+	restored.tick(ConquestRun.RAIDER_APPROACH_TIME)
+	for faction in [galaxy.SHADOW_COLLECTIVE, galaxy.ANCIENT_SITH]:
+		var task := restored.fleet(faction)
+		var key: String = task["engagement"]
+		check(restored.state["battles"].has(key) and restored.state["battles"][key]["origin"].is_empty(),
+			"Saving and loading the approach leads to a normal battle with no source planet")
+		if key.is_empty():
+			continue
+		var battle: Dictionary = restored.state["battles"][key]
+		var target: String = battle["world"]
+		check(int(battle["defender"]) == restored.state["player"] or battle.has("resolve_at"),
+			"Raids use the normal player response or timed bot simulation")
+		var m := Match.new()
+		m.setup(lib, restored.battle_config(key, false))
+		var victory: bool = faction == galaxy.SHADOW_COLLECTIVE
+		m.set_winner(0 if victory else 1, "Raid regression")
+		var result := restored.finish_battle(key, m, false)
+		check(result["captured"] == victory and ((task["world"] == target and restored.held_worlds(faction) == 1) if victory
+			else (task["world"].is_empty() and restored.held_worlds(faction) == 0)),
+			"First raid can take a foothold or be repelled without an invalid retreat")
+		if victory:
+			var production := restored.factory_catalog(faction, target, true)
+			restored._bot_order(faction, 0)
+			check(not production.is_empty() and production.all(func(id): return galaxy.raider_card(lib.get_card(id), faction))
+				and not task["route"].is_empty(), "A pirate foothold produces its own roster and expands through the lanes")

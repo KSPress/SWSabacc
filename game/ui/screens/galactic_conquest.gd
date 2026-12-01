@@ -203,7 +203,7 @@ func _show_setup() -> void:
 	header.add_child(_treasury)
 	var choices := HBoxContainer.new()
 	_setup.add_child(choices)
-	for i in GALAXY.FACTIONS.size():
+	for i in GALAXY.PLAYER_FACTIONS:
 		var side: Dictionary = GALAXY.FACTIONS[i]
 		var button := SabaccButton.make(side["name"], SabaccButton.Style.PRIMARY)
 		button.toggle_mode = true

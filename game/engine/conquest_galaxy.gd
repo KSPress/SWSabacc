@@ -1,17 +1,22 @@
 class_name ConquestGalaxy
 extends RefCounted
 
+const PLAYER_FACTIONS := 3
+const SHADOW_COLLECTIVE := PLAYER_FACTIONS
+const ANCIENT_SITH := 4
 const FACTIONS := [
 	{"name": "Empire", "leader": "SOR_010", "base": "SOR_023", "home": "Coruscant", "trait": "imperial", "emblem": "galactic_empire", "color": Color.WHITE},
 	{"name": "Rebels", "leader": "SOR_005", "base": "SOR_029", "home": "Yavin", "trait": "rebel", "emblem": "rebel_alliance", "color": Color("#ff9d41")},
 	{"name": "Hutts", "leader": "LAW_015", "base": "LAW_023", "home": "Nal Hutta", "trait": "underworld", "emblem": "fett_crest", "color": Color("#63d88c")},
+	{"name": "Shadow Collective", "leader": "TS26_003", "home": "", "trait": "underworld", "color": Color("#c3aaf6")},
+	{"name": "Ancient Sith", "leader": "LOF_017", "home": "", "trait": "sith", "color": Color("#f46776")},
 ]
 const LOCAL_CONTROL := {
 	"Kamino": {"name": "Republic", "emblem": "galactic_republic", "color": Color("#f0525e")},
 	"Geonosis": {"name": "Separatists", "emblem": "separatists", "color": Color("#68a5ff")},
 }
 const NEUTRAL := {"name": "Neutral", "color": Color("#9ca9b3")}
-const FACTION_ICONS := ["empire", "rebels", "hutts"]
+const FACTION_ICONS := ["empire", "rebels", "hutts", "shadow-raiders", "ancient-sith"]
 const PLANET_ICONS := {
 	"Bespin": "bespin", "Dathomir": "dathomir", "Kashyyyk": "kashyyyk", "Mandalore": "mandalore",
 	"Naboo": "naboo", "Tatooine": "tatooine", "Geonosis": "separatists", "Kamino": "republic",
@@ -31,7 +36,7 @@ const WORLDS := {
 	"Utapau": Vector2(746, 900), "Ryloth": Vector2(1080, 771), "Eriadu": Vector2(749, 802),
 	"Taris": Vector2(934, 138), "Alderaan": Vector2(708, 410), "Jedha": Vector2(430, 410),
 	"Onderon": Vector2(832, 379),
-	"Sullust": Vector2(732, 772), "Umbara": Vector2(964, 440),
+	"Sullust": Vector2(732, 772), "Umbara": Vector2(964, 440), "Tantiss": Vector2(837, 292),
 }
 
 const SPECIALTIES := {
@@ -49,6 +54,43 @@ const NATIVE_RECRUITS := {
 	"Bespin": {"native_bespin": "Cloud City patrols and smugglers", "native_bounty_hunter": "Bounty hunters and ships"},
 	"Mandalore": {"native_mandalorian": "Mandalorian warriors and ships"},
 }
+const THEMED_WORLDS := ["Jedha", "Tantiss", "Jakku"]
+const THEMED_RECRUITS := {
+	"Jedha": "Rogue One forces", "Tantiss": "The Bad Batch forces", "Jakku": "Sequel trilogy forces",
+}
+const THEMED_LEADERS := {
+	"Mandalore": {
+		0: ["Gar Saxon", "Moff Gideon"],
+		1: ["The Mandalorian", "Bo-Katan Kryze", "Sabine Wren"],
+	},
+	"Jedha": {
+		0: ["Director Krennic"],
+		1: ["Jyn Erso", "Cassian Andor", "Chirrut Îmwe", "Saw Gerrera"],
+	},
+	"Tantiss": {
+		0: ["Doctor Hemlock"],
+		1: ["Hunter", "Omega"],
+	},
+	"Jakku": {
+		0: ["Kylo Ren", "Supreme Leader Snoke", "General Hux", "Captain Phasma", "Major Vonreg"],
+		1: ["Rey", "Finn", "Poe Dameron"],
+	},
+}
+const JEDHA_REBEL_SUPPORT := ["SOR_158", "LAW_119", "JTL_070", "JTL_260"]
+const JEDHA_REBELS := ["Cassian Andor", "Jyn Erso", "Chirrut Îmwe", "Baze Malbus", "Bodhi Rook",
+	"K-2SO", "K-2S0", "Saw Gerrera", "Saw Gerrera's U-Wing", "Partisan Insurgent", "Honor-Bound Partisan",
+	"Partisan Infantry", "Partisan U-Wing", "U-Wing Reinforcement", "Scarif Lieutenant", "Galen Erso"]
+const JEDHA_EMPIRE := ["Director Krennic", "Death Trooper", "Death Trooper Squad", "Death Star Stormtrooper",
+	"Seasoned Shoretrooper", "Beach Patrol AT-ACT", "Persecutor", "Galen Erso"]
+const MANDALORE_SUPPORT := ["ASH_097", "ASH_048", "JTL_188", "SHD_242", "ASH_062", "ASH_063",
+	"ASH_064", "ASH_079", "ASH_169", "ASH_135", "ASH_203", "ASH_263", "ASH_114"]
+const TANTISS_REBELS := ["Hunter", "Omega", "Tech", "Wrecker", "Echo", "Crosshair", "The Marauder"]
+const TANTISS_EMPIRE := ["Doctor Hemlock", "Scorch", "Crosshair", "Nala Se", "Vice Admiral Rampart", "Rampart"]
+const TANTISS_SUPPORT := ["TWI_144", "TWI_168", "TS26_069"]
+# These official prints depict the two eras but use Sith or Nihil instead of an era trait.
+const ANCIENT_SITH_PRINTS := ["LOF_234", "LOF_238", "LOF_182", "LOF_131", "LOF_130", "LOF_138",
+	"SEC_244", "SEC_035", "SEC_188", "SEC_238", "SEC_028", "LAW_209", "LAW_086", "HMW_055"]
+const SHADOW_COLLECTIVE_PRINTS := ["HMW_204", "LAW_054", "SHD_090", "LOF_140"]
 const FACTION_RECRUITS := {
 	"Lothal": {
 		0: {"native_lothal_imperial": "Lothal Imperial forces"},
@@ -84,7 +126,6 @@ const LOCAL_VARIANTS := {
 	"Dathomir": {0: ["LOF_005"], 1: ["HMW_001"]},
 	"Endor": {0: ["SOR_007", "HMW_004"], 1: ["HMW_014"]},
 	"Kamino": {0: ["HMW_003"], 1: ["SHD_009", "TS26_006", "HMW_006"]},
-	"Mandalore": {0: ["SHD_001", "SHD_007", "ASH_008"], 1: ["SHD_018", "ASH_014", "SOR_014", "ASH_006", "SHD_012", "ASH_010"]},
 }
 const OUT_OF_ERA_UNDERWORLD_LEADERS := ["LAW_004", "TWI_016", "TWI_009", "SEC_018", "TS26_003", "TS26_005", "ASH_012"]
 
@@ -95,7 +136,6 @@ const REGIONAL_COMMANDERS := {
 	"Nal Hutta": {2: ["SOR_012", "SHD_010", "HMW_015"]},
 	"Corellia": {0: ["SOR_002"], 1: ["JTL_017", "SEC_015"], 2: ["SOR_017", "LAW_017", "SHD_013", "JTL_015"]},
 	"Naboo": {0: ["SOR_011", "LOF_014"], 1: ["LAW_006"], 2: ["LAW_014"]},
-	"Mandalore": {0: ["SHD_001"], 1: ["SOR_014"]},
 	"Kuat": {0: ["JTL_005"]},
 	"Kashyyyk": {1: ["HMW_009"], 2: ["SOR_003", "LAW_013"]},
 	"Kessel": {2: ["SEC_007", "SHD_015"]},
@@ -106,7 +146,6 @@ const REGIONAL_COMMANDERS := {
 	"Mon Cala": {1: ["JTL_016"]},
 	"Felucia": {2: ["SHD_005"]},
 	"Alderaan": {1: ["SEC_013"]},
-	"Jedha": {1: ["LAW_001"]},
 	"Fondor": {0: ["SEC_010"]},
 }
 const LOCAL_COMMANDERS := {
@@ -166,6 +205,7 @@ static func worlds_for_size(count: int) -> Array:
 	if count == FULL_SIZE:
 		worlds[worlds.find("Crait")] = "Sullust"
 		worlds[worlds.find("Taris")] = "Umbara"
+		worlds[worlds.find("Utapau")] = "Tantiss"
 	return worlds
 
 
@@ -175,7 +215,7 @@ static func roll_worlds(count: int, seed_value: int) -> Array:
 		return available
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var homes := FACTIONS.map(func(faction): return faction["home"])
+	var homes := FACTIONS.slice(0, PLAYER_FACTIONS).map(func(faction): return faction["home"])
 	var selected := homes.duplicate()
 	# Every faction can expand without first having to fight another homeworld.
 	for home in homes:
@@ -215,9 +255,12 @@ static func leader_variants(lib: CardLibrary, faction: int, world := "", starter
 		if card.get("type") != "leader" or card.get("custom", false):
 			continue
 		var eligible: bool = card["name"] == original["name"] and (starters or world == FACTIONS[faction]["home"])
-		if not starters:
+		if faction >= PLAYER_FACTIONS:
+			eligible = not starters and raider_leader(card, faction)
+		elif not starters and world in THEMED_LEADERS:
+			eligible = _themed_leader(card, faction, world)
+		elif not starters:
 			eligible = eligible or id in REGIONAL_COMMANDERS.get(world, {}).get(faction, []) or id in local or id in local_alignment
-			eligible = eligible or (world == "Mandalore" and faction == 2 and "mandalorian" in card["traits"])
 			if not eligible:
 				eligible = rosters.keys().any(func(roster):
 					return not roster in ["native_nightsister", "native_clone", "native_mandalorian"] and local_catalog_match(card, roster))
@@ -227,6 +270,56 @@ static func leader_variants(lib: CardLibrary, faction: int, world := "", starter
 		return "%s %s" % [lib.get_card(a)["name"], lib.get_card(a).get("subtitle", "")] \
 			< "%s %s" % [lib.get_card(b)["name"], lib.get_card(b).get("subtitle", "")])
 	return found
+
+
+static func _themed_leader(card: Dictionary, faction: int, world: String) -> bool:
+	if world == "Mandalore" and faction == 2:
+		return "mandalorian" in card["traits"]
+	if faction not in [0, 1] or not fits_alignment(card, faction):
+		return false
+	if world == "Mandalore" and not ("villainy" if faction == 0 else "heroism") in card["aspects"]:
+		return false
+	var name: String = card["name"]
+	return name in THEMED_LEADERS[world].get(faction, [])
+
+
+static func fits_alignment(card: Dictionary, faction: int) -> bool:
+	return (faction != 0 or not "heroism" in card["aspects"]) and (faction != 1 or not "villainy" in card["aspects"])
+
+
+static func themed_card(card: Dictionary, world: String, faction: int) -> bool:
+	if not fits_alignment(card, faction):
+		return false
+	var name: String = card["name"]
+	var id: String = card["id"]
+	match world:
+		"Jedha":
+			return (faction != 0 and (name in JEDHA_REBELS or id in JEDHA_REBEL_SUPPORT)) \
+				or (faction != 1 and name in JEDHA_EMPIRE)
+		"Tantiss":
+			return (faction != 0 and (id in TANTISS_SUPPORT or (name in TANTISS_REBELS and id not in ["TWI_090", "SEC_162"]))) \
+				or (faction != 1 and name in TANTISS_EMPIRE and id not in ["HMW_169", "HMW_082"]) \
+				or (faction != 1 and id in ["HMW_063", "HMW_069", "SEC_083", "ASH_146"])
+		"Jakku":
+			return (faction != 0 and ("resistance" in card["traits"] or name in ["Rey", "Finn", "Poe Dameron"])) \
+				or (faction != 1 and card["traits"].any(func(tag): return tag in ["first order", "sith eternal"]))
+	return false
+
+
+static func raider_leader(card: Dictionary, faction: int) -> bool:
+	if not fits_alignment(card, 0):
+		return false
+	return card["name"] in (["Maul", "Darth Maul"] if faction == SHADOW_COLLECTIVE else ["Darth Revan"]) \
+		or (raider_card(card, faction) and "villainy" in card["aspects"])
+
+
+static func raider_card(card: Dictionary, faction: int) -> bool:
+	var traits: Array = card["traits"]
+	if faction == ANCIENT_SITH:
+		return "villainy" in card["aspects"] and (card["id"] in ANCIENT_SITH_PRINTS \
+			or traits.any(func(tag): return tag in ["old republic", "high republic"]))
+	return fits_alignment(card, 0) and ("underworld" in traits or card["id"] in SHADOW_COLLECTIVE_PRINTS) \
+		and not traits.any(func(tag): return tag in LATER_OR_EARLIER_TRAITS or tag == "nihil")
 
 
 static func era_unit(card: Dictionary) -> bool:
@@ -242,11 +335,17 @@ static func era_unit(card: Dictionary) -> bool:
 
 
 static func native_recruits(world: String, faction: int) -> Dictionary:
+	if faction >= PLAYER_FACTIONS:
+		return {"native_raiders": FACTIONS[faction]["name"]}
+	if world in THEMED_WORLDS:
+		return {"native_region": THEMED_RECRUITS[world]}
 	return FACTION_RECRUITS.get(world, {}).get(faction, NATIVE_RECRUITS.get(world, {}))
 
 
 static func local_catalog_match(card: Dictionary, roster: String) -> bool:
 	var id: String = card["id"]
+	if roster == "native_mandalorian" and id in MANDALORE_SUPPORT:
+		return true
 	if roster == "native_lothal_imperial" and card["name"] == "Grand Admiral Thrawn":
 		return true
 	if id in LOCAL_SUPPORT_PRINTS.get(roster, []):
@@ -289,6 +388,7 @@ static func native_match(card: Dictionary, roster: String) -> bool:
 
 # Long routes connect through intervening junctions on the map.
 const LANES := [
+	["Yavin", "Tantiss"], ["Tantiss", "Onderon"],
 	["Coruscant", "Corellia", Vector2(656, 431)],
 	["Coruscant", "Yavin", Vector2(655, 369), Vector2(775, 350), Vector2(851, 244)],
 	["Yavin", "Mandalore", Vector2(855, 201)],
@@ -303,7 +403,7 @@ const LANES := [
 	["Corellia", "Endor", Vector2(601, 543), Vector2(486, 586)], ["Endor", "Hoth", Vector2(493, 738)],
 	["Hoth", "Naboo", Vector2(612, 774), Vector2(735, 767)], ["Mandalore", "Dathomir", Vector2(934, 140)],
 	["Hoth", "Bespin"], ["Bespin", "Mustafar"], ["Mustafar", "Eriadu"], ["Hoth", "Eriadu"],
-	["Eriadu", "Utapau"], ["Utapau", "Dagobah"], ["Dagobah", "Crait"], ["Crait", "Naboo"],
+	["Eriadu", "Utapau"], ["Utapau", "Dagobah"], ["Eriadu", "Dagobah", Vector2(746, 900)], ["Dagobah", "Crait"], ["Crait", "Naboo"],
 	["Eriadu", "Naboo"], ["Tatooine", "Ryloth"], ["Ryloth", "Geonosis"],
 	["Corellia", "Fondor"], ["Fondor", "Jakku"], ["Jakku", "Endor"],
 	["Coruscant", "Alderaan"], ["Alderaan", "Kuat"], ["Coruscant", "Jedha"], ["Jedha", "Jakku"],

@@ -264,9 +264,7 @@ func _draw_reserves(faction: int) -> void:
 	for owner in GALAXY.FACTIONS.size():
 		for index in run.fleets(owner).size():
 			var task := run.fleet(owner, index)
-			if task["world"].is_empty():
-				continue
-			if task["leader_alive"] and task["route"].is_empty() and task["engagement"].is_empty():
+			if not task["world"].is_empty() and run.idle(task) and task["leader_alive"]:
 				occupied[task["world"]] = true
 			if _fleet_positions.has(Vector2i(owner, index)):
 				var at: Vector2 = _fleet_placement(owner, task, index)[1]
@@ -332,6 +330,10 @@ func _draw_symbol(symbol_id: String, center: Vector2, tint: Color, phase: float,
 	var image_size := symbol.get_size()
 	var dimensions := image_size * (extent / maxf(image_size.x, image_size.y))
 	var rect := Rect2(center - dimensions * 0.5, dimensions)
+	if symbol_id == "shadow-raiders":
+		draw_circle(center, extent * 0.46, Color("#ded4f0"), true, -1.0, true)
+	if symbol_id in ["ancient-sith", "shadow-raiders"]:
+		tint = Color.WHITE
 	var light := 0.86 if Sabacc.perf() else 0.83 + 0.12 * sin(phase * 19.0)
 	draw_texture_rect(symbol, rect, false, Color(tint, light))
 	if Sabacc.perf():
@@ -382,8 +384,10 @@ func _layout_fleets(faction: int) -> void:
 	for owner in GALAXY.FACTIONS.size():
 		for index in run.fleets(owner).size():
 			var task := run.fleet(owner, index)
-			if task["world"].is_empty() or (owner != faction and not run.visible_to(faction, task["world"])
-				and (task["route"].is_empty() or not run.visible_to(faction, task["route"][0]))):
+			var entering: bool = owner >= GALAXY.PLAYER_FACTIONS and task["world"].is_empty() and (
+				not task["route"].is_empty() or run.state["battles"].has(task["engagement"]))
+			if not entering and (task["world"].is_empty() or (owner != faction and not run.visible_to(faction, task["world"])
+					and (task["route"].is_empty() or not run.visible_to(faction, task["route"][0])))):
 				continue
 			var preferred := _preferred_fleet_placement(owner, task, index)
 			var face := _fleet_hit_box(preferred[1]).grow(6.0)
@@ -405,17 +409,23 @@ func _next_fleet_slot(face: Rect2, occupied: Array[Rect2]) -> Vector2:
 
 
 func _preferred_fleet_placement(faction: int, task: Dictionary, index: int) -> Array:
-	var node := _traveler_at(task)
-	if not task["engagement"].is_empty():
-		var battle: Dictionary = run.state["battles"].get(task["engagement"], {})
-		if not battle.is_empty():
-			node = GALAXY.WORLDS[battle["world"]]
+	var battle: Dictionary = run.state["battles"].get(task["engagement"], {})
+	var node: Vector2
+	if not battle.is_empty():
+		node = GALAXY.WORLDS[battle["world"]]
+	elif task["world"].is_empty():
+		var target: Vector2 = GALAXY.WORLDS[task["route"][0]]
+		var direction := Vector2.from_angle(-TAU / 8.0 if faction == GALAXY.SHADOW_COLLECTIVE else TAU * 3.0 / 8.0)
+		node = (target + direction * 135.0).lerp(target, run.travel_progress(task))
+	else:
+		node = _traveler_at(task)
 	var offset: Vector2 = FLEET_OFFSETS[mini(index, FLEET_OFFSETS.size() - 1)]
 	if faction == 2:
 		offset.x = -offset.x
 	if not task["engagement"].is_empty():
 		# Separate the fleets when they share an attack site.
-		offset = [Vector2(56, -28), Vector2(-56, -28), Vector2(0, -62)][faction]
+		offset = [Vector2(56, -28), Vector2(-56, -28), Vector2(0, -62),
+			Vector2(66, 22), Vector2(-66, 22)][faction]
 	return [node, node + offset]
 
 
@@ -444,6 +454,9 @@ func _draw_commander(faction: int, task: Dictionary, center: Vector2, opacity: f
 	draw_circle(badge, 9.5, Color("#0a1928"))
 	draw_arc(badge, 9.5, 0.0, TAU, 20, color, 1.0, true)
 	draw_string(Sabacc.font_body, badge + Vector2(-8, 4), "%d" % task["cards"].size(), HORIZONTAL_ALIGNMENT_CENTER, 16, 10, color)
+	if faction >= GALAXY.PLAYER_FACTIONS:
+		var insignia := center + Vector2(0, -dimensions.y * 0.36)
+		_draw_symbol(GALAXY.FACTION_ICONS[faction], insignia, color, _icon_phase(insignia), 17.0)
 
 
 func _deployed_leader_art(id: String) -> Texture2D:

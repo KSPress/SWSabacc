@@ -1,3 +1,10 @@
+SWU Sabacc 8.4
+
+- Galactic Conquest now offers different Empire and Rebel commanders and local units on Mandalore, Jedha, Tantiss, and Jakku.
+- Maul's Shadow Collective and Revan's Ancient Sith arrive from hyperspace at randomized times. They can seize their first world and expand, and each has its own fleet roster and insignia.
+- Tantiss takes Utapau's slot in new 32-planet campaigns. Existing campaigns keep their maps and gain both raider factions.
+
+
 SWU Sabacc 8.3.9
 
 - Hold a commander to inspect it, tap the blue health badge for leader actions, and drag from the red power badge to attack with a mouse or touch.

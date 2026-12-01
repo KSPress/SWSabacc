@@ -18,6 +18,13 @@ const BOT_SPEED := 0.75
 const BOT_BATTLE_TIME := 150.0
 const HOLDOUT_PERIOD := 10.0
 const BOT_REBUILD_TIME := 28.0
+const RAIDER_FIRST_ARRIVAL := 150.0
+const RAIDER_LAST_ARRIVAL := 420.0
+const RAIDER_APPROACH_TIME := 12.0
+const RAIDER_CORE_PRINTS := {
+	GALAXY.SHADOW_COLLECTIVE: ["LAW_249", "SHD_029", "SEC_088", "HMW_204"],
+	GALAXY.ANCIENT_SITH: ["LOF_234", "SEC_028", "LOF_131", "LAW_209"],
+}
 const COMMAND_HP := 30
 const RECOVERY_PERIOD := 60.0
 const RECOVERY_HP := 10
@@ -82,7 +89,7 @@ static func start(library: CardLibrary, player: int, size: int, seed_value: int,
 		data["worlds"][name] = {"owner": home, "facilities": ["garrison"] if home >= 0 else [], "construction": {},
 			"orbital_cards": [], "probes": 0,
 			"cards": run._recruit(name, home, false, 7 if home >= 0 else 6) + run._recruit(name, home, true, 2)}
-	for faction in GALAXY.FACTIONS.size():
+	for faction in GALAXY.PLAYER_FACTIONS:
 		var home: String = GALAXY.FACTIONS[faction]["home"]
 		var cards := run._recruit(home, faction, false, 13, true)
 		cards.append_array(run._recruit(home, faction, true, 8, true, cards))
@@ -94,6 +101,7 @@ static func start(library: CardLibrary, player: int, size: int, seed_value: int,
 			commander = leader
 		data["factions"].append({"credits": 120, "next_order": (12.0 + faction * 2.0) / BOT_SPEED, "milestones": [], "peak_worlds": 1,
 			"fleet": run._new_fleet(home, cards, commander), "extra_fleets": []})
+	run._ensure_raiders()
 	return run
 
 
@@ -196,6 +204,52 @@ func _upgrade_save() -> void:
 				state["shipments"].erase(shipment)
 	for battle in state["battles"].values():
 		_set_battle_timing(battle)
+	if not state["worlds"].is_empty():
+		_ensure_raiders()
+
+
+func _ensure_raiders() -> void:
+	while state["factions"].size() < GALAXY.FACTIONS.size():
+		var index: int = state["factions"].size()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(state["seed"]) + index * 17497
+		var arrival := float(state["time"]) + rng.randf_range(RAIDER_FIRST_ARRIVAL, RAIDER_LAST_ARRIVAL)
+		state["factions"].append({"credits": 0, "next_order": arrival, "raid_at": arrival,
+			"peak_worlds": 0, "milestones": [], "fleet": _new_fleet("", []), "extra_fleets": []})
+	while state["intel"].size() < GALAXY.FACTIONS.size():
+		state["intel"].append({})
+
+
+func _launch_raid(faction: int) -> bool:
+	var side: Dictionary = state["factions"][faction]
+	if not side.has("raid_at") or float(side["raid_at"]) > float(state["time"]):
+		return false
+	var open: Array = state["worlds"].keys().filter(func(world): return not _attack_reserved(world))
+	if open.is_empty():
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _next_seed()
+	var target: String = open[rng.randi_range(0, open.size() - 1)]
+	var cards: Array = RAIDER_CORE_PRINTS[faction].filter(func(id): return lib.has(id))
+	cards.append_array(_recruit("", faction, false, 10, true, cards))
+	cards.append_array(_recruit("", faction, true, 6, true, cards))
+	var pool := lib.cards.keys().filter(func(id):
+		var card: Dictionary = lib.cards[id]
+		return card["type"] in ["unit", "event", "upgrade"] and _production_card(card) and GALAXY.raider_card(card, faction))
+	cards.append_array(_draw_fleet_cards(pool, maxi(0, 22 - cards.size()), cards))
+	var commander: String = GALAXY.FACTIONS[faction]["leader"]
+	side.erase("raid_at")
+	if not lib.has(commander) or cards.size() < MIN_FLEET:
+		return false
+	var task := _new_fleet("", cards, commander)
+	task["route"] = [target]
+	task["departed"] = state["time"]
+	task["arrival"] = float(state["time"]) + RAIDER_APPROACH_TIME
+	side["fleet"] = task
+	side["credits"] = 120
+	side["next_order"] = task["arrival"]
+	state["report"] = "%s emerged from hyperspace near %s." % [GALAXY.FACTIONS[faction]["name"], GALAXY.display_name(target)]
+	return true
 
 
 func _official_saved_card(id: String) -> String:
@@ -226,7 +280,8 @@ func _recruit(world: String, faction: int, ships: bool, amount: int, fit_deck :=
 		for id in lib.cards:
 			var card: Dictionary = lib.cards[id]
 			var matching := _local_match(card, world, faction, specialty)
-			if not _production_card(card, matching) or not GALAXY.era_unit(card):
+			if not _production_card(card, matching) or card["type"] != "unit" \
+				or (not _curated_pool(world, faction) and not GALAXY.era_unit(card)):
 				continue
 			if (card.get("arena") == "space") != ships or int(card.get("cost", 0)) > (6 if ships else 4):
 				continue
@@ -234,11 +289,21 @@ func _recruit(world: String, faction: int, ships: bool, amount: int, fit_deck :=
 				pool.append(id)
 			if not ("heroism" in card.get("aspects", []) or "villainy" in card.get("aspects", [])):
 				fallback.append(id)
-		_pools[key] = pool if not pool.is_empty() else fallback
+		_pools[key] = pool if not pool.is_empty() or _curated_pool(world, faction) else fallback
 	return _draw_fleet_cards(_pools[key], amount, existing) if fit_deck else _draw_production(_pools[key], amount)
 
 
+func _curated_pool(world: String, faction: int) -> bool:
+	return faction >= GALAXY.PLAYER_FACTIONS or world in GALAXY.THEMED_WORLDS
+
+
 func _local_match(card: Dictionary, world: String, faction: int, specialty: String) -> bool:
+	if faction >= GALAXY.PLAYER_FACTIONS:
+		return GALAXY.raider_card(card, faction)
+	if world in GALAXY.THEMED_WORLDS:
+		return GALAXY.themed_card(card, world, faction)
+	if world == "Mandalore" and not GALAXY.fits_alignment(card, faction):
+		return false
 	var native := GALAXY.native_recruits(world, faction)
 	if not native.is_empty():
 		return native.keys().any(func(roster): return GALAXY.native_match(card, roster))
@@ -309,15 +374,20 @@ func _without_cards(cards: Array, removed: Array) -> Array:
 	return remaining
 
 
-func _native_pool(roster: String) -> Array:
-	if not _pools.has(roster):
+func _native_pool(world: String, faction: int, roster: String) -> Array:
+	var key := "native/%s/%d/%s" % [world, faction, roster]
+	var curated := _curated_pool(world, faction)
+	if not _pools.has(key):
 		var candidates := []
 		for id in lib.cards:
 			var card := lib.get_card(id)
-			if GALAXY.era_unit(card) and GALAXY.native_match(card, roster) and _production_card(card, true):
+			if card["type"] == "unit" and _production_card(card, true) and (
+				_local_match(card, world, faction, "") if curated else (
+					GALAXY.era_unit(card) and GALAXY.native_match(card, roster)
+					and (world != "Mandalore" or GALAXY.fits_alignment(card, faction)))):
 				candidates.append(id)
-		_pools[roster] = candidates
-	return _pools[roster]
+		_pools[key] = candidates
+	return _pools[key]
 
 
 func fleet(faction: int, index := 0) -> Dictionary:
@@ -490,7 +560,7 @@ func can_buy(faction: int, world: String, item: String) -> bool:
 		var occupied: Array = site["facilities"] + site["construction"].keys()
 		return occupied.size() < 2 and not item in occupied
 	if item in GALAXY.native_recruits(world, faction):
-		return site["cards"].size() < RESERVE_LIMIT and not _native_pool(item).is_empty()
+		return site["cards"].size() < RESERVE_LIMIT and not _native_pool(world, faction, item).is_empty()
 	match item:
 		"produce": return not _factory(world).is_empty() and site["cards"].size() < RESERVE_LIMIT
 		"troops": return "garrison" in site["facilities"] and site["cards"].size() < 12
@@ -513,7 +583,7 @@ func buy(faction: int, world: String, item: String) -> bool:
 			return false
 		site["cards"].append_array(cards)
 	if item in GALAXY.native_recruits(world, faction):
-		site["cards"].append_array(_draw_production(_native_pool(item), mini(4, RESERVE_LIMIT - site["cards"].size())))
+		site["cards"].append_array(_draw_production(_native_pool(world, faction, item), mini(4, RESERVE_LIMIT - site["cards"].size())))
 	funds["credits"] = int(funds["credits"]) - price(item)
 	if item in FACILITIES:
 		site["construction"][item] = float(state["time"]) + CONSTRUCTION_TIME
@@ -627,12 +697,17 @@ func _production_choices(faction: int, world: String, local: bool) -> Array:
 			var rosters := GALAXY.native_recruits(world, faction).keys()
 			var cards := []
 			for roster in rosters:
-				cards.append_array(_native_pool(roster))
+				cards.append_array(_native_pool(world, faction, roster))
 			if not rosters.is_empty():
 				for id in lib.cards:
 					var card := lib.get_card(id)
-					if not card.get("custom", false) and card.get("type") in ["unit", "event", "upgrade"] \
-						and rosters.any(func(roster): return GALAXY.local_catalog_match(card, roster)):
+					if _curated_pool(world, faction):
+						if _production_card(card, true) and card["type"] in ["unit", "event", "upgrade"] \
+								and _local_match(card, world, faction, ""):
+							cards.append(id)
+					elif not card.get("custom", false) and card.get("type") in ["unit", "event", "upgrade"] \
+							and (world != "Mandalore" or GALAXY.fits_alignment(card, faction)) \
+							and rosters.any(func(roster): return GALAXY.local_catalog_match(card, roster)):
 						cards.append(id)
 			_pools[key] = cards
 		return _pools[key]
@@ -688,10 +763,12 @@ func _factory_pool(world: String, faction: int, factory: String) -> Array:
 	var pool := []
 	var local := []
 	var thematic := []
+	var curated := _curated_pool(world, faction)
 	for id in lib.cards:
 		var data := lib.get_card(id)
 		var matching := _local_match(data, world, faction, specialty)
-		if not _production_card(data, matching) or not _fits_factory(data, factory):
+		if (curated and not matching) or (world == "Mandalore" and not GALAXY.fits_alignment(data, faction)) \
+				or not _production_card(data, matching) or not _fits_factory(data, factory, curated, world):
 			continue
 		pool.append(id)
 		if factory == "armory":
@@ -703,19 +780,21 @@ func _factory_pool(world: String, faction: int, factory: String) -> Array:
 	return local if not local.is_empty() else (thematic if not thematic.is_empty() else pool)
 
 
-func _fits_factory(card: Dictionary, factory: String) -> bool:
+func _fits_factory(card: Dictionary, factory: String, curated := false, world := "") -> bool:
 	var traits: Array = card["traits"]
 	if factory == "armory":
-		return (card.get("type") == "upgrade" and not card["name"] in ARMORY_EXCLUDED
+		return (card.get("type") == "upgrade" and (curated or not card["name"] in ARMORY_EXCLUDED)
 			and traits.any(func(tag): return tag in ["item", "armor", "weapon", "modification"])
-			and not traits.any(func(tag): return tag in GALAXY.LATER_OR_EARLIER_TRAITS))
-	if not GALAXY.era_unit(card):
+			and (curated or not traits.any(func(tag): return tag in GALAXY.LATER_OR_EARLIER_TRAITS)))
+	if card["type"] != "unit" or (not curated and not GALAXY.era_unit(card)):
 		return false
 	if factory == "officers":
 		var full_name: String = card["name"].to_lower()
 		return "officer" in traits or OFFICER_RANKS.any(func(rank): return full_name.begins_with(rank))
 	if factory == "government":
 		return "official" in traits
+	if world == "Tantiss" and factory == "troopers" and "clone" in traits:
+		return card["arena"] == "ground"
 	var ships := factory in ["fighters", "frigates", "capital"]
 	if (card.get("arena") == "space") != ships:
 		return false
@@ -765,7 +844,7 @@ func _unavailable_commander_names(faction: int) -> Array:
 
 func replacement_commanders(faction: int, world: String) -> Array:
 	var local := eligible_commanders(faction, world)
-	if not local.is_empty():
+	if not local.is_empty() or world in GALAXY.THEMED_LEADERS or faction >= GALAXY.PLAYER_FACTIONS:
 		return local
 	# A fleet stranded far from its homeworld can still hire from the faction's regional roster.
 	var existing := _unavailable_commander_names(faction)
@@ -862,6 +941,8 @@ func commissioning_cards(world: String) -> Array:
 
 
 func visible_to(faction: int, world: String) -> bool:
+	if not state["worlds"].has(world):
+		return false
 	var site: Dictionary = state["worlds"][world]
 	if int(site["owner"]) == faction or float(state["intel"][faction].get(world, 0.0)) > float(state["time"]):
 		return true
@@ -1081,6 +1162,9 @@ func tick(delta: float) -> bool:
 		if faction == int(state["player"]):
 			continue
 		var side: Dictionary = state["factions"][faction]
+		if side.has("raid_at"):
+			changed = _launch_raid(faction) or changed
+			continue
 		if float(side["next_order"]) <= float(state["time"]):
 			side["next_order"] = float(state["time"]) + (BOT_ORDER_PERIOD + faction * 0.75) / BOT_SPEED
 			if available_milestone(faction):
@@ -1329,7 +1413,7 @@ func battle_config(key: String, human: bool) -> Dictionary:
 func _local_command_art(world: String, faction: int, cards: Array) -> String:
 	var key := "base/%s" % world
 	if not _pools.has(key):
-		var location: String = {"Yavin": "Yavin 4", "Bespin": "Cloud City"}.get(world, world)
+		var location: String = {"Yavin": "Yavin 4", "Bespin": "Cloud City", "Tantiss": "Wayland"}.get(world, world)
 		_pools[key] = ""
 		for id in lib.cards:
 			var card := lib.get_card(id)
@@ -1465,7 +1549,7 @@ func finish_battle(key: String, match_game: Match, human: bool, withdrawal := []
 		attacker_fleet["world"] = world
 	elif not withdrawal.is_empty():
 		_retreat(attacker, attacker_fleet, world, withdrawal)
-	elif not attacker_fleet["leader_alive"] or int(state["worlds"][attacker_fleet["world"]]["owner"]) != attacker:
+	elif not attacker_fleet["leader_alive"] or int(state["worlds"].get(attacker_fleet["world"], {}).get("owner", -1)) != attacker:
 		_retreat(attacker, attacker_fleet, world)
 	if victor >= 0:
 		var side: Dictionary = state["factions"][victor]
