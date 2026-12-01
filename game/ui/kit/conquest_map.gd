@@ -43,6 +43,7 @@ var _inactive_worlds: Array = []
 var _symbols := {}
 var _planet_icon_centers := {}
 var _reserve_faces := {}
+var _fleet_positions := {}
 var _marker := UnitEffects.new()
 
 
@@ -146,6 +147,7 @@ func _draw() -> void:
 	_fade_chart_edge(Vector2(map_area.end.x, map_area.position.y), map_area.end, Vector2.LEFT)
 	var worlds: Dictionary = run.state["worlds"]
 	var faction := int(run.state["player"])
+	_layout_fleets(faction)
 	var planner := run.fleet(faction, fleet_index)
 	var preview := run.path(faction, planner["world"], selected) if run.idle(planner) else []
 	var active_edges := {}
@@ -210,8 +212,7 @@ func _draw() -> void:
 	for owner in GALAXY.FACTIONS.size():
 		for index in run.fleets(owner).size():
 			var task := run.fleet(owner, index)
-			if not task["world"].is_empty() and (owner == faction or run.visible_to(faction, task["world"]) \
-				or (not task["route"].is_empty() and run.visible_to(faction, task["route"][0]))):
+			if _fleet_positions.has(Vector2i(owner, index)):
 				_draw_fleet(owner, task, index)
 	for shipment in run.state["shipments"]:
 		if int(shipment["faction"]) != faction and not run.visible_to(faction, shipment["world"]):
@@ -267,10 +268,9 @@ func _draw_reserves(faction: int) -> void:
 				continue
 			if task["leader_alive"] and task["route"].is_empty() and task["engagement"].is_empty():
 				occupied[task["world"]] = true
-			if owner == faction or run.visible_to(faction, task["world"]):
+			if _fleet_positions.has(Vector2i(owner, index)):
 				var at: Vector2 = _fleet_placement(owner, task, index)[1]
-				var size_at := UnitToken.FACE.size * FLEET_FACE_SCALE
-				obstacles.append(Rect2(at - size_at * 0.5, size_at))
+				obstacles.append(_fleet_hit_box(at).grow(5.0))
 	for world in worlds:
 		var site: Dictionary = worlds[world]
 		var owner := int(site["owner"])
@@ -365,6 +365,46 @@ func _traveler_at(task: Dictionary) -> Vector2:
 
 
 func _fleet_placement(faction: int, task: Dictionary, index: int) -> Array:
+	var key := Vector2i(faction, index)
+	if _fleet_positions.has(key):
+		return _fleet_positions[key]
+	return _preferred_fleet_placement(faction, task, index)
+
+
+func _fleet_hit_box(center: Vector2) -> Rect2:
+	var size_at := (UnitToken.FACE.size * FLEET_FACE_SCALE).max(Vector2(44, 36) / zoom)
+	return Rect2(center - size_at * 0.5, size_at)
+
+
+func _layout_fleets(faction: int) -> void:
+	_fleet_positions.clear()
+	var occupied: Array[Rect2] = []
+	for owner in GALAXY.FACTIONS.size():
+		for index in run.fleets(owner).size():
+			var task := run.fleet(owner, index)
+			if task["world"].is_empty() or (owner != faction and not run.visible_to(faction, task["world"])
+				and (task["route"].is_empty() or not run.visible_to(faction, task["route"][0]))):
+				continue
+			var preferred := _preferred_fleet_placement(owner, task, index)
+			var face := _fleet_hit_box(preferred[1]).grow(6.0)
+			var center := _next_fleet_slot(face, occupied)
+			_fleet_positions[Vector2i(owner, index)] = [preferred[0], center]
+			occupied.append(Rect2(center - face.size * 0.5, face.size))
+
+
+func _next_fleet_slot(face: Rect2, occupied: Array[Rect2]) -> Vector2:
+	var row := 0
+	while true:
+		for column in [0, -1, 1, -2, 2]:
+			var shift := Vector2((column + 0.5 * (row % 2)) * face.size.x, -row * face.size.y + (absi(column) % 2) * 10.0)
+			var candidate := Rect2(face.position + shift, face.size)
+			if not occupied.any(func(rect): return rect.intersects(candidate)):
+				return candidate.get_center()
+		row += 1
+	return face.get_center()
+
+
+func _preferred_fleet_placement(faction: int, task: Dictionary, index: int) -> Array:
 	var node := _traveler_at(task)
 	if not task["engagement"].is_empty():
 		var battle: Dictionary = run.state["battles"].get(task["engagement"], {})
@@ -463,10 +503,13 @@ func _set_offset(offset: Vector2) -> void:
 	var lower := chart_bounds.position
 	var upper := chart_bounds.end
 	if _camera_region.has_area() and _world_bounds.has_area():
-		# Let edge worlds pan clear of the controls floating over the map.
+		# The outermost cards in crowded orbits also need to pan clear of the controls.
+		var bounds := _world_bounds
+		for placement in _fleet_positions.values():
+			bounds = bounds.merge(_fleet_hit_box(placement[1]))
 		var clearance := _camera_clearance()
-		lower = lower.min(clearance.end - _world_bounds.end * zoom)
-		upper = upper.max(clearance.position - _world_bounds.position * zoom)
+		lower = lower.min(clearance.end - bounds.end * zoom)
+		upper = upper.max(clearance.position - bounds.position * zoom)
 	camera_offset = offset.clamp(lower, upper)
 	queue_redraw()
 
@@ -601,9 +644,8 @@ func _fleet_at(point: Vector2) -> int:
 		var task: Dictionary = tasks[index]
 		if task["world"].is_empty():
 			continue
-		var center: Vector2 = _fleet_placement(faction, task, index)[1] * zoom + camera_offset
-		var dimensions := (UnitToken.FACE.size * FLEET_FACE_SCALE * zoom).max(Vector2(44, 36))
-		if Rect2(center - dimensions * 0.5, dimensions).has_point(point):
+		var center: Vector2 = _fleet_placement(faction, task, index)[1]
+		if _fleet_hit_box(center).has_point((point - camera_offset) / zoom):
 			return index
 	return -1
 

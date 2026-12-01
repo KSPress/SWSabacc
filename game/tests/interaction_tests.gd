@@ -212,6 +212,10 @@ func _test_daily_activity() -> void:
 	var today := Progression.today()
 	var yesterday := Progression.play_date(today, -1)
 	var before: int = Progression.credits()
+	Progression.record_play_time("campaign", 300.0, yesterday)
+	Progression.record_play_time("conquest", 600.0, today)
+	Progression.record_play_time("conquest", 300.0, today)
+	check(Progression.daily_streak() == 0 and Progression.credits() == before, "Time records leave the daily completion reward available")
 	check(Progression.record_play("campaign", {"command": 3, "heroism": 2}, yesterday) == 100
 		and Progression.record_play("conquest", {"aggression": 2, "villainy": 3}) == 100
 		and Progression.record_play("conquest", {"aggression": 2, "villainy": 1}) == 0
@@ -230,7 +234,21 @@ func _test_daily_activity() -> void:
 	check(cell != null and cell.mode_tint == screen.MODE_COLORS["conquest"]
 		and cell.aspect_tint == screen.ASPECT_COLORS["aggression"] and cell.polarity == -1,
 		"The square uses split Conquest and Aggression colors with a Villainy shadow")
+	var recorded := screen.find_children("*", "Button", true, false).filter(func(item): return item.has_method("fill_opacity"))
+	check(recorded.size() == 2 and cell != null and is_equal_approx(cell.fill_opacity(), 1.0) and cell.glow_strength() > 0.0,
+		"Only played days are drawn and the fifteen-minute square is fully opaque and glowing")
+	if recorded.size() == 2:
+		var other: Button = recorded[0] if recorded[1] == cell else recorded[1]
+		check(is_equal_approx(other.fill_opacity(), 0.5) and is_zero_approx(other.glow_strength()),
+			"The five-minute square is half opaque without a time glow")
 	if cell:
+		var recorded_seconds: float = cell.play_seconds
+		var initial_glow: float = cell.glow_strength()
+		cell.play_seconds = 600.0
+		check(is_equal_approx(cell.fill_opacity(), 1.0) and is_zero_approx(cell.glow_strength()), "Ten minutes is exactly full opacity")
+		cell.play_seconds = 1200.0
+		check(cell.glow_strength() > initial_glow, "Each additional five-minute tier makes the glow brighter")
+		cell.play_seconds = recorded_seconds
 		await _click(cell)
 	await _shot("account-daily-streak-portrait")
 	await _size(1280, 720)
@@ -279,7 +297,7 @@ func _test_campaign_command_board() -> void:
 		check(has_intel, "Intel appears with its new art in the encounter token tray")
 		await _click(commander, UnitToken.FACE_CENTER / commander.size)
 		check(screen.menu_popup == null, "Tapping a campaign commander leaves the actions closed")
-		await _hold_commander(screen, commander, 1, "campaign-commander-actions")
+		await _click(commander, UnitToken.HEALTH_BADGE / commander.size)
 		check(screen.menu_popup != null and _button(screen.menu_popup, "Luke Skywalker ·") != null,
 			"Support leader actions remain accessible from the campaign commander")
 		await _shot("campaign-base-command")
@@ -306,28 +324,13 @@ func _test_chewbacca_touch_action() -> void:
 	match_game.players[0].hand.append(recruit)
 	while match_game.players[0].ready_resources() < recruit.cost():
 		match_game.move_to_resources(0, match_game._new_inst("SOR_095", 0))
-	var start := commander.center_global()
-	var press := InputEventScreenTouch.new()
-	press.pressed = true
-	press.position = _to_screen(start)
-	Input.parse_input_event(press)
-	await _wait(UnitToken.LONG_PRESS + 0.16)
-	var gesture: Fx.CommandGesture = screen._command_gesture
-	check(gesture.visible, "Touching and holding Chewbacca reveals the directions")
-	var finish := gesture.position_labels[1] if gesture.visible else start
-	var motion := InputEventScreenDrag.new()
-	motion.position = _to_screen(finish)
-	motion.relative = motion.position - press.position
-	Input.parse_input_event(motion)
-	await get_tree().process_frame
-	var release := InputEventScreenTouch.new()
-	release.position = motion.position
-	Input.parse_input_event(release)
+	var badge := commander.get_global_transform() * UnitToken.HEALTH_BADGE
+	await _touch_commander(badge, badge)
 	await _wait(0.35)
 	check(chewbacca.exhausted and not chewbacca.deployed and match_game.history.any(func(entry):
 		var action: Dictionary = entry["a"]
 		return action["a"] == "ability" and action.get("uid") == chewbacca.uid and action.get("idx") == 0),
-		"Sliding toward Leader action activates Chewbacca's printed action before Epic deployment")
+		"Tapping the blue badge activates Chewbacca's printed action before Epic deployment")
 
 
 func _test_conquest() -> void:
@@ -403,6 +406,7 @@ func _test_conquest() -> void:
 	Conquest.persist()
 	screen._show_galaxy()
 	await _wait(0.3)
+	_test_shared_orbit(screen._map)
 	check(screen._map._planet_art.has("Mandalore") and screen._map._planet_art.has("Hoth"), "Supplied cutouts load on the galaxy map")
 	var deployed_art := Art.get_now(CardDB.card("JTL_012")["art"], true)
 	check(deployed_art != Art.placeholder and screen._map._deployed_leader_art("JTL_012") == deployed_art,
@@ -571,10 +575,10 @@ func _test_conquest() -> void:
 	await _shot("conquest-battle-background")
 	if token:
 		var local_command: Control = match_screen.hud[1].base_view
-		await _drag(token.power_badge_global(), local_command.get_global_rect().get_center())
+		await _touch_commander(token.power_badge_global(), local_command.get_global_rect().get_center())
 		await _wait(0.8)
 		check(commander.exhausted and match_screen.m.players[1].base.damage > 0,
-			"Dragging the portrait power badge attacks the opposing local command")
+			"Touch-dragging the portrait power badge attacks the opposing local command")
 	await _wait_for_conquest_turn(match_screen)
 	check(not match_screen.retreat_btn.disabled, "The commander can retreat during their action")
 	await _click(match_screen.retreat_btn)
@@ -662,6 +666,34 @@ func _test_conquest() -> void:
 	await _test_conquest_duel()
 
 
+func _test_shared_orbit(map: Control) -> void:
+	var run: ConquestRun = map.run
+	var nearby := "Yavin"
+	var originals := []
+	for side in run.state["factions"]:
+		originals.append([side["fleet"], side["extra_fleets"]])
+		side["fleet"] = side["fleet"].duplicate(true)
+		side["fleet"]["world"] = nearby
+		side["extra_fleets"] = [side["fleet"].duplicate(true), side["fleet"].duplicate(true)]
+	var previous_zoom: float = map.zoom
+	map.zoom = map.ZOOM_MIN
+	map._layout_fleets(1)
+	check(map._fleet_positions.size() == 9, "All allied and enemy fleets are visible at the same orbit")
+	var boxes: Array[Rect2] = []
+	for key in map._fleet_positions:
+		var center: Vector2 = map._fleet_positions[key][1]
+		var box: Rect2 = map._fleet_hit_box(center)
+		check(not boxes.any(func(other): return other.intersects(box)), "Fleet %s stays clear at minimum zoom" % str(key))
+		boxes.append(box)
+		if key.x == 1:
+			check(map._fleet_at(center * map.zoom + map.camera_offset) == key.y, "Each allied commander has its own hit target")
+	for i in originals.size():
+		run.state["factions"][i]["fleet"] = originals[i][0]
+		run.state["factions"][i]["extra_fleets"] = originals[i][1]
+	map.zoom = previous_zoom
+	map._layout_fleets(1)
+
+
 func _conquest_drag_commander(screen: Control, world: String, touch := false) -> void:
 	var map: Control = screen._map
 	var task := Conquest.run.fleet(1)
@@ -739,14 +771,16 @@ func _test_conquest_duel() -> void:
 		return
 	_check_commander_pair(battle, player, opponent)
 	await _shot("conquest-commanders-portrait")
-	await _hold_commander(battle, player, 0, "commander-gesture-portrait")
+	await _mouse(true, player.center_global())
+	await _wait(UnitToken.LONG_PRESS + 0.35)
 	var inspection: Node
 	for layer in battle.get_children():
 		if layer is CanvasLayer:
 			for item in layer.get_children():
 				if item is InspectOverlay:
 					inspection = item
-	check(inspection != null, "Holding the commander and following Inspect opens the card")
+	check(inspection != null, "Holding the commander opens inspection before mouse release")
+	await _mouse(false, player.center_global())
 	if inspection:
 		var face: TextureButton = inspection._leader_face_preview
 		check(face.visible, "Inspection shows the other leader face in the hologram carousel")
@@ -780,7 +814,7 @@ func _test_conquest_duel() -> void:
 		game.move_to_resources(0, game._new_inst("SOR_095", 0))
 	player.inst.damage = 10
 	var hp := player.inst.remaining_hp()
-	await _hold_commander(battle, player, 1, "commander-gesture-landscape")
+	await _click(player, UnitToken.HEALTH_BADGE / player.size)
 	var epic := _button(battle.menu_popup, "Epic Action") if battle.menu_popup else null
 	check(epic != null and not epic.disabled, "The printed threshold unlocks the commander's Epic Action")
 	if epic and not epic.disabled:
@@ -788,39 +822,26 @@ func _test_conquest_duel() -> void:
 		await _click(epic)
 		check(player.inst.deployed and player.inst.power() == player.inst.printed_power() and game.players[0].base == player.inst
 			and player.inst.remaining_hp() == hp + int(player.inst.data["leader_unit"]["hp"]),
-			"The leader action gesture opens Epic deployment, which adds printed power and battle HP")
+			"The blue badge opens Epic deployment, which adds printed power and battle HP")
 	await _test_replacement_recruitment()
 
 
-func _hold_commander(battle: Control, token: UnitToken, choice: int, screenshot: String) -> void:
-	var start := token.center_global()
-	await _mouse(true, start)
-	await _wait(UnitToken.LONG_PRESS + 0.12)
-	var gesture: Fx.CommandGesture = battle._command_gesture
-	check(gesture.visible and gesture.zones.size() == 2, "Holding the commander lights both drop zones")
-	var bounds := get_viewport().get_visible_rect()
-	if gesture.visible:
-		var inspect_edge := Vector2(1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, 1)
-		var action_edge := Vector2(bounds.size.x - 1, bounds.size.y * 0.5) if battle.portrait else Vector2(bounds.size.x * 0.5, bounds.size.y - 1)
-		var identity := Appearance.aspects_for([{"aspects": token.inst.aspects()}])
-		check(gesture.colors[0] == Appearance.aspect_accent(identity[0]) and gesture.colors[1] == Appearance.aspect_accent(identity[1]),
-			"The glow uses the commander's aspects")
-		check(gesture.zones[0].has_point(inspect_edge) and gesture.zones[1].has_point(action_edge)
-			and gesture.aim(bounds.get_center()) == -1, "Only the requested screen edges accept the hold gesture")
-	var finish := gesture.position_labels[choice] if gesture.visible else start
-	var motion := InputEventMouseMotion.new()
-	motion.position = _to_screen(finish)
-	motion.global_position = motion.position
-	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	Input.parse_input_event(motion)
+func _touch_commander(start: Vector2, finish: Vector2) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = _to_screen(start)
+	Input.parse_input_event(touch)
 	await get_tree().process_frame
-	check(gesture.choice == choice, "Sliding onto an illuminated edge highlights its choice")
-	await _wait(0.16)
-	await _shot(screenshot + "-revealing")
-	await _wait(Fx.CommandGesture.REVEAL_TIME)
-	await _shot(screenshot)
-	await _mouse(false, finish)
-	await _wait(0.65)
+	if start != finish:
+		var motion := InputEventScreenDrag.new()
+		motion.position = _to_screen(finish)
+		motion.relative = motion.position - touch.position
+		Input.parse_input_event(motion)
+		await get_tree().process_frame
+	var release := InputEventScreenTouch.new()
+	release.position = _to_screen(finish)
+	Input.parse_input_event(release)
+	await get_tree().process_frame
 
 
 func _test_replacement_recruitment() -> void:
@@ -1235,7 +1256,7 @@ func _test_sabacc_war() -> void:
 	check(_button(get_tree().current_scene, "Sabacc War").disabled, "Episode I Chapter 1 does not unlock Sabacc War")
 	Save.clear_chapter(war.UNLOCK_CHAPTER)
 	var progress := Progression.state()
-	progress["sabacc_war"] = {"decks": [[8, 2, 3, 4, 6, 1, 5, 7], [7, 1, 2, 3, 4, 6, 5, 8]], "shuffle": 1}
+	progress["sabacc_war"] = {"version": war.TABLE_VERSION, "decks": [[8, 2, 3, 4, 6, 1, 5, 7], [8, 1, 2, 3, 4, 6, 5, 7]], "shuffle": 1, "seed": 81}
 	Save.data["credits"] = 20
 	await _go("mini_games")
 	menu = get_tree().current_scene
@@ -1250,22 +1271,34 @@ func _test_sabacc_war() -> void:
 	await _click(table._deal)
 	check(table._dealing and table._deal.disabled and table._back.disabled, "The hand settles once while cards animate")
 	await _wait(5.0)
-	check(table._remaining == [3, 3] and table._burned.size() == 6 and Progression.credits() == 130
-		and table._amount.text == "130" and table._delta.text == "+10", "Face clash plays three cards down, reveals the fourth, shrinks the decks, and awards ten")
+	check(table._remaining == [13, 3] and table._burned.size() == 6 and Progression.credits() == 170
+		and table._amount.text == "170" and table._delta.text == "+50", "A tie reveals the War pile, transfers the cards, and credits five opposing captures")
 	await _shot("sabacc-war-portrait")
 	await _size(1280, 720)
 	await _shot("sabacc-war-landscape")
-	var deck_top: TextureRect = table._decks[0][2]
+	var deck_top: TextureRect = table._decks[0][12]
+	var table_state: Dictionary = table._table_state
+	var expected := war.resolve(table_state["decks"][0], table_state["decks"][1], int(table_state["seed"]) + int(table_state["shuffle"]) * 7919)
 	await _drag(deck_top.get_global_rect().get_center(), table.body.global_position + table._face_centers[0])
 	await _wait(0.40)
 	check(table._waiting_flip and table._cards[0].visible, "Dragging from the player deck deals face down and waits for a tap")
 	await _click(table._cards[0])
 	await _wait(1.0)
-	check(table._remaining == [2, 2] and Progression.credits() == 120 and table._amount.text == "120" and table._delta.text == "-10",
-		"The next hand uses the same decks and subtracts the lost stake")
+	var account_after := 170 + int(expected["delta"])
+	check(table._remaining == expected["decks"].map(func(deck): return deck.size()) and Progression.credits() == account_after
+		and table._amount.text == str(account_after), "The next hand continues with the shuffled captured cards and pays only for new captures")
+	table._table_state["decks"] = [[8], [1]]
+	table._remaining = [1, 1]
+	table._layout_decks()
+	await _click(table._deal)
+	await _wait(1.2)
+	account_after += 10
+	check(table._remaining == [2, 0] and table._deal.text == "New game" and Progression.credits() == account_after,
+		"Taking the last card ends the game and pays the final capture")
 	await _click(table._back)
-	check(Music.current_path == old_track and get_tree().current_scene.scene_file_path.ends_with("mini_games.tscn"),
-		"Leaving standalone War returns to Mini Games and resumes the soundtrack")
+	check(Music.current_path == old_track and get_tree().current_scene.scene_file_path.ends_with("mini_games.tscn")
+		and Progression.sabacc_war_table().is_empty(),
+		"Calling the game clears the finished session, keeps the earnings, and resumes the soundtrack")
 
 	await _size(540, 960)
 	var chapter := CardDB.chapter("ep4_ch1_tatooine")
@@ -1276,7 +1309,7 @@ func _test_sabacc_war() -> void:
 			break
 	run["current"] = "cantina_duel"
 	run["credits"] = 30
-	run["war_table"] = {"decks": [[6, 1], [4, 2]]}
+	run["war_table"] = {"version": war.TABLE_VERSION, "decks": [[6, 1], [4, 2]]}
 	Save.set_run(run)
 	await _go("chapter", {"chapter_id": chapter["id"]})
 	var chapter_map := get_tree().current_scene
@@ -1284,7 +1317,7 @@ func _test_sabacc_war() -> void:
 	table = get_tree().current_scene
 	await _click(table._deal)
 	await _wait(1.0)
-	check(int(Save.run()["credits"]) == 40 and Progression.credits() == 120 and table._amount.text == "40",
+	check(int(Save.run()["credits"]) == 40 and Progression.credits() == account_after and table._amount.text == "40",
 		"The campaign table pays into the run wallet only")
 	await _click(table._back)
 	check(Save.run()["current"] == "cantina_war" and get_tree().current_scene.scene_file_path.ends_with("chapter_map.tscn"),

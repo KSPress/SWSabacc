@@ -4,7 +4,7 @@ extends Control
 ##   drag a hand card up onto the board  -> play it
 ##   drag (or tap-then-tap) a unit onto an enemy unit/base -> attack
 ##   tap leader -> leader action / deploy;  tap resources -> smuggle
-##   drag the commander power badge to attack; hold commander for action / inspect
+##   drag power to attack, tap health for actions, hold the commander to inspect
 ##   long-press / right-click other cards -> inspect
 ## Layout reflows live between portrait (stacked arenas) and landscape
 ## (side-by-side arenas with HUD columns).
@@ -49,8 +49,6 @@ var _withdrawal_result := {}
 
 var _selected: UnitToken
 var _arrow: Fx.TargetArrow
-var _command_gesture: Fx.CommandGesture
-var _held_commander: UnitToken
 var _target_sel: Array = []
 var _choice_open := false
 var _result_recorded := false
@@ -225,11 +223,6 @@ func _build() -> void:
 	_arrow = Fx.TargetArrow.new()
 	_arrow.visible = false
 	fx_layer.add_child(_arrow)
-	_command_gesture = Fx.CommandGesture.new()
-	# Keep the edge labels above hovered or raised hand cards.
-	_command_gesture.z_index = 110
-	_command_gesture.hide()
-	fx_layer.add_child(_command_gesture)
 
 
 # ================================================================ layout
@@ -563,7 +556,7 @@ func _drain() -> void:
 				if host:
 					await host.animate_attachment(m.card(e["uid"]))
 			"attack", "overwhelm":
-				await _anim_attack(m.card(e["a"]), m.card(e["target"]), e["t"] == "attack")
+				await _anim_attack(m.card(e["a"]), m.card(e["target"]), e["t"] == "attack", int(e.get("duel_round", 0)))
 			"damage":
 				_anim_damage(m.card(e["uid"]), int(e["n"]), m.card(int(e.get("src", 0))))
 				await _wait(0.12)
@@ -604,12 +597,15 @@ func _drain() -> void:
 					var txt: String = e.get("kw", "").capitalize() if e.has("kw") else "%+d/%+d" % [int(e.get("p", 0)), int(e.get("h", 0))]
 					Fx.float_text(fx_layer, bt.center_global(), txt, Sabacc.C_GOLD, 26)
 			"defeat":
-				if m.card(e["uid"]):
-					var dead := m.card(e["uid"])
+				var dead := m.card(e["uid"])
+				var duel: bool = dead != null and dead.flags.get("story_duelist", false)
+				if dead:
 					Sfx.defeated(dead.data, dead.arena())
 				var killer := m.card(e.get("src", 0))
-				if killer:
+				if killer and not duel:
 					Sfx.unit_kill(killer.data)
+				if duel:
+					await Sfx.wait_for_voice()
 				var dt: UnitToken = tokens.get(e["uid"])
 				if dt:
 					tokens.erase(e["uid"])
@@ -732,14 +728,19 @@ func _anim_play(e: Dictionary) -> void:
 		await _wait(0.75)
 
 
-func _anim_attack(a: CardInst, t: CardInst, announce_action := true) -> void:
+func _anim_attack(a: CardInst, t: CardInst, announce_action := true, duel_round := 0) -> void:
 	if a == null or t == null:
 		return
-	if announce_action:
-		Sfx.acted(a.data)
 	var attacker: UnitToken = tokens.get(a.uid)
 	if attacker == null:
 		return
+	if duel_round > 0:
+		await Sfx.wait_for_voice()
+		var line := Sfx.duel_voice_path(a.data, duel_round)
+		if not line.is_empty():
+			Sfx.play_clip(line, "voice")
+	elif announce_action:
+		Sfx.acted(a.data)
 	var target := _card_center(t)
 	var defender: UnitToken = tokens.get(t.uid)
 	var impact_scale := defender.scale.x if defender else attacker.scale.x
@@ -752,6 +753,8 @@ func _anim_attack(a: CardInst, t: CardInst, announce_action := true) -> void:
 	else:
 		await _anim_burst(attacker, target, style, palette, impact_scale)
 	attacker.z_index = 0
+	if duel_round > 0:
+		await Sfx.wait_for_voice()
 
 
 func _anim_close_attack(attacker: UnitToken, target: Vector2, style: String, palette: String, impact_scale: float) -> void:
@@ -863,9 +866,7 @@ func _ensure_token(c: CardInst, animate: bool) -> UnitToken:
 	tok.drag_moved.connect(_on_token_drag_moved)
 	tok.drag_released.connect(_on_token_drag_released)
 	if tok.command_input:
-		tok.command_hold_started.connect(_on_command_hold_started)
-		tok.command_hold_moved.connect(_on_command_hold_moved)
-		tok.command_hold_released.connect(_on_command_hold_released)
+		tok.command_action_requested.connect(_on_command_action_requested)
 	var sc := _token_scale(c.zone, c.controller)
 	tok.scale = Vector2(sc, sc)
 	if animate and not c.is_commander():
@@ -1200,31 +1201,14 @@ func _show_commander_actions(tok: UnitToken) -> void:
 		return
 	if options.is_empty():
 		options.append(["Leader action", {}, "No action available"])
-	options.append(["Inspect", {"inspect": tok.inst.uid}])
 	_popup_menu(tok.get_global_rect(), options)
 
 
-func _on_command_hold_started(tok: UnitToken, at: Vector2) -> void:
-	_held_commander = tok
-	_command_gesture.configure(at, get_viewport_rect().size, portrait, not busy and m.can_act(HUMAN), tok.inst.aspects())
-
-
-func _on_command_hold_moved(tok: UnitToken, at: Vector2) -> void:
-	if _held_commander == tok:
-		_command_gesture.aim(at)
-
-
-func _on_command_hold_released(tok: UnitToken, at: Vector2) -> void:
-	if _held_commander != tok:
-		return
-	_held_commander = null
-	_command_gesture.hide()
-	match _command_gesture.aim(at):
-		0:
-			InspectOverlay.open(self, tok.inst.id, tok.get_global_rect(), tok.inst)
-		1:
-			if not busy and m.pending.is_empty():
-				_show_commander_actions(tok)
+func _on_command_action_requested(tok: UnitToken) -> void:
+	if not m.pending.is_empty():
+		_on_token_pressed(tok)
+	elif not busy and m.can_act(HUMAN):
+		_show_commander_actions(tok)
 
 
 func _select_attacker(tok: UnitToken) -> void:

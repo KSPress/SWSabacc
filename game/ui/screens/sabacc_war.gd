@@ -44,12 +44,18 @@ func build() -> void:
 	_run = Save.run() if not _chapter_id.is_empty() else {}
 	_allowed = _can_enter()
 	_table_state = _run.get("war_table", {}) if not _chapter_id.is_empty() else Progression.sabacc_war_table()
+	if _table_state.get("version") != War.TABLE_VERSION:
+		_table_state = {}
 	if _table_state.has("decks"):
 		_remaining = _table_state["decks"].map(func(deck): return deck.size())
 	bg.set_location(Cantina)
 	_account_credit.hide()
-	set_header("Sabacc War")
-	_back = header.get_child(0)
+	set_header("Sabacc War", "")
+	_back = SabaccButton.make("Call game", SabaccButton.Style.GHOST)
+	_back.tooltip_text = "End this session and keep your earnings"
+	_back.pressed.connect(request_screen_back)
+	header.add_child(_back)
+	header.move_child(_back, 0)
 	_rules = SabaccButton.make("Rules", SabaccButton.Style.GHOST)
 	_rules.pressed.connect(_show_rules)
 	header.add_child(_rules)
@@ -61,7 +67,7 @@ func build() -> void:
 	_table.material = table_material
 	body.add_child(_table)
 	for side in 2:
-		for layer in War.DECK_SIZE:
+		for layer in War.DECK_SIZE * 2:
 			var card := _make_card(side, War.BACK)
 			card.modulate = Color(0.69, 0.58, 0.52) if layer < War.DECK_SIZE - 1 else Color.WHITE
 			_decks[side].append(card)
@@ -85,7 +91,7 @@ func build() -> void:
 	body.add_child(_wallet)
 	_delta = _label("", 28, Sabacc.C_GOLD)
 	_delta.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_status = _label("Place your stake." if _allowed else "This table is locked.", 20, Sabacc.C_TEXT)
+	_status = _label("Draw the top card." if _allowed else "This table is locked.", 20, Sabacc.C_TEXT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_deal = SabaccButton.make("", SabaccButton.Style.GOLD, "play", true)
 	_deal.pressed.connect(_play_hand)
@@ -180,12 +186,13 @@ func _layout_decks() -> void:
 	for side in 2:
 		var layers: Array = _decks[side]
 		var visible_count := int(_remaining[side])
+		var step := minf(1.0, float(War.DECK_SIZE - 1) / maxi(1, visible_count - 1))
 		for i in layers.size():
 			var card: TextureRect = layers[i]
 			card.visible = i < visible_count
 			card.modulate = Color.WHITE if i == visible_count - 1 else Color(0.69, 0.58, 0.52)
 			card.size = _card_size * 0.83
-			card.position = _deck_centers[side] - card.size / 2.0 - Vector2(1.8, 3.1) * i
+			card.position = _deck_centers[side] - card.size / 2.0 - Vector2(1.8, 3.1) * i * step
 		_deck_labels[side].text = "%d left" % visible_count
 
 
@@ -213,7 +220,7 @@ func _input(event: InputEvent) -> void:
 		if _drag_card:
 			_drag_card.queue_free()
 			_drag_card = null
-		if (point - _drag_start).length() >= 26 and _table.get_rect().has_point(point) and _credit_total() >= War.STAKE:
+		if (point - _drag_start).length() >= 26 and _table.get_rect().has_point(point) and not _table_finished():
 			_manual = true
 			_play_hand()
 
@@ -227,8 +234,9 @@ func _place_burn(card: TextureRect, index: int) -> void:
 func _show_rules() -> void:
 	var info := ModalPanel.open(self, 540, Sabacc.C_GOLD)
 	info.text("Sabacc War", 30, Sabacc.C_GOLD)
-	info.text("Stake 10 credits. Higher numbers win. The circle beats any numbered card, and the three lines add 3 to the next card you draw.", 20)
-	info.text("If the circle and lines meet, each side deals three cards face down and flips the fourth. The winner takes the stake. Ties and hands without enough cards return your stake.", 20)
+	info.text("Draw one card each. The higher rank takes both cards and shuffles them into their deck. The circle ranks highest and the three lines rank next.", 20)
+	info.text("A tie starts War. Each side sets down up to three cards, keeping one to reveal. The winner takes the whole pile. A player with no cards to reveal loses.", 20)
+	info.text("Earn 10 credits for each card captured from the gambler. Play until one deck owns every card, or call the game to keep your earnings.", 20)
 	var dismiss := SabaccButton.make("Back to the table", SabaccButton.Style.PRIMARY)
 	dismiss.pressed.connect(info.close)
 	info.add_action(dismiss)
@@ -238,16 +246,21 @@ func _credit_total() -> int:
 	return Progression.credits() if _chapter_id.is_empty() else int(_run.get("credits", 0))
 
 
+func _table_finished() -> bool:
+	return _table_state.has("decks") and (_remaining[0] == 0 or _remaining[1] == 0) and not _dealing
+
+
 func _update_deal_button() -> void:
-	var enough := _credit_total() >= War.STAKE
-	_deal.text = "Deal · %d credits" % War.STAKE if enough else "You need %d credits to deal" % War.STAKE
-	_deal.disabled = _dealing or not _allowed or not enough
+	_deal.text = "New game" if _table_finished() else "Draw"
+	_deal.disabled = _dealing or not _allowed
 
 
 func _play_hand() -> void:
 	var before := _credit_total()
-	if _dealing or not _allowed or before < War.STAKE:
+	if _dealing or not _allowed:
 		return
+	if _table_finished():
+		_table_state.erase("decks")
 	_dealing = true
 	_back.disabled = true
 	_rules.disabled = true
@@ -260,15 +273,16 @@ func _play_hand() -> void:
 		face.hide()
 	var decks: Array = _table_state.get("decks", [[], []])
 	var shuffle := int(_table_state.get("shuffle", 0))
+	var seed_value := int(_table_state.get("seed", _run.get("node_seed", randi())))
 	if decks[0].is_empty() or decks[1].is_empty():
-		var seed_value := int(_run.get("node_seed", randi()))
 		decks = War.shuffle_decks(seed_value + shuffle * 7919)
 		shuffle += 1
 		_remaining = [War.DECK_SIZE, War.DECK_SIZE]
 		_layout_decks()
-	var hand := War.resolve(decks[0], decks[1])
+	var hand := War.resolve(decks[0], decks[1], seed_value + shuffle * 7919)
 	var change := int(hand["delta"])
-	_table_state = {"decks": hand["decks"], "shuffle": shuffle}
+	_table_state = {"version": War.TABLE_VERSION, "decks": hand["decks"], "shuffle": shuffle + 1,
+		"seed": seed_value}
 	if _chapter_id.is_empty():
 		Progression.settle_sabacc_war(change, _table_state)
 	else:
@@ -280,8 +294,15 @@ func _play_hand() -> void:
 		_status.text = reveal["caption"]
 		await _draw_cards(reveal)
 		await get_tree().create_timer(Sabacc.anim(0.32)).timeout
-	var result := "You win" if change > 0 else ("Gambler wins" if change < 0 else "Stake returned")
-	_status.text = "%s · %s" % [hand["result"], result]
+	_remaining = hand["decks"].map(func(deck): return deck.size())
+	_layout_decks()
+	var winner := int(hand["winner"])
+	if winner < 0:
+		_status.text = "Tie · Cards returned and shuffled"
+	elif _remaining[1 - winner] == 0:
+		_status.text = "You captured every card" if winner == 0 else "The gambler captured every card"
+	else:
+		_status.text = "%s captured %d" % ["You" if winner == 0 else "Gambler", hand["captured"]]
 	if daily_reward > 0:
 		Fx.banner(self, "Daily streak", Sabacc.C_GOLD, "+%d account credits" % daily_reward)
 	if change != 0:
@@ -346,6 +367,8 @@ func request_screen_back() -> bool:
 	if _dealing:
 		return true
 	if _chapter_id.is_empty():
+		if _allowed:
+			Progression.settle_sabacc_war(0, {})
 		Router.go("mini_games")
 	else:
 		if _allowed:

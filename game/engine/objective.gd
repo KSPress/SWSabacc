@@ -321,14 +321,14 @@ class HangarDuel extends SurviveRounds:
 		if not obi_wan.in_play() or m.players[0].base_remaining() <= 0:
 			return
 		var last := m.round_num >= int(params["rounds"])
-		m.events.append({"t": "attack", "a": vader.uid, "target": obi_wan.uid})
+		m.events.append({"t": "attack", "a": vader.uid, "target": obi_wan.uid, "duel_round": m.round_num})
 		m.deal_damage(obi_wan, obi_wan.remaining_hp() if last else 2, vader, true, true)
 		if last:
 			m.defeat(obi_wan)
 			m._log("Obi-Wan sacrifices himself. The Millennium Falcon escapes.")
 			m.set_winner(0, "Millennium Falcon escaped")
 			return
-		m.events.append({"t": "attack", "a": obi_wan.uid, "target": vader.uid})
+		m.events.append({"t": "attack", "a": obi_wan.uid, "target": vader.uid, "duel_round": m.round_num})
 		m.deal_damage(vader, 1, obi_wan, true, true)
 
 	func check(_m: Match) -> int:

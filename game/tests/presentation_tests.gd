@@ -9,6 +9,13 @@ func _run() -> void:
 	Sabacc.settings["sfx_volume"] = 0.7
 	Progression.ensure_account()
 	Sfx.cue_played.connect(func(path): heard.append(path))
+	if only == "hangar-duel":
+		await _test_hangar_duel_audio()
+		print("HANGAR DUEL AUDIO: %d checks, %d failed" % [checks, failures])
+		if failures:
+			get_tree().quit(1)
+			await get_tree().process_frame
+		return
 	check(Sfx.catalog.get("unused", []).is_empty(), "every supplied sound assigned")
 	check(Sfx.catalog["music"].size() == 6, "six music tracks")
 	var paths: Array = Sfx.catalog["music"].duplicate()
@@ -38,6 +45,16 @@ func _run() -> void:
 	check(Sfx.defeat_paths(space, 0.0) != Sfx.catalog["effects"]["wilhelm"], "space units excluded from Wilhelm")
 	check(not Sfx.character_paths(villain, "action").is_empty(), "unlabeled character action clips")
 	check(Sfx.character_paths({"name": "Ben Kenobi"}, "played").size() >= 3, "Ben has new and existing Obi-Wan entries")
+	var obi := {"name": "Obi-Wan Kenobi"}
+	var lines := {}
+	for round_number in range(1, 9):
+		var path := Sfx.duel_voice_path(obi, round_number)
+		lines[path] = true
+		check(not path.is_empty() and path != Sfx.duel_voice_path(obi, round_number + 1)
+			and Sfx.duel_voice_path(villain, round_number) != Sfx.duel_voice_path(villain, round_number + 1),
+			"The duel rotates both actors' clips at round %d" % round_number)
+	check(lines.size() >= 4 and lines.has("res://ip/audio/custom/new/ben_kenobi_played_2.mp3"),
+		"The duel includes uploaded Ben clips alongside Obi-Wan cues")
 	var yoda := {"name": "Yoda", "type": "unit"}
 	check(Sfx.entry_paths(yoda, 0.049) == Sfx.character_paths(yoda, "played_rare")
 		and Sfx.entry_paths(yoda, 0.05) == Sfx.character_paths(yoda, "played"), "Yoda rare clip uses the five percent boundary")
@@ -154,3 +171,43 @@ func _run() -> void:
 	await _click(_button(get_tree().current_scene, "Exit"))
 	printerr("FAIL: Exit did not terminate application")
 	get_tree().quit(1)
+
+
+func _test_hangar_duel_audio() -> void:
+	var chapter := CardDB.chapter("ep4_ch2_deathstar")
+	var run := CampaignRun.start(chapter, "SOR_017", 82)
+	var node := CampaignRun.node_by_id(chapter, "boss")
+	var config := CampaignRun.match_config(run, chapter, node, {})
+	config["first"] = 0
+	config["rules"].allow_mulligan = false
+	config["rules"].starting_resources = 0
+	config["players"][1]["ai"] = false
+	await _go("match", {"mode": "campaign", "chapter_id": chapter["id"], "node_id": node["id"], "cfg": config})
+	var board := get_tree().current_scene
+	await _wait_for_conquest_turn(board)
+	var game: Match = board.m
+	var expected := []
+	for round_number in [1, 2]:
+		expected.append(Sfx.duel_voice_path(game.objective.vader.data, round_number))
+		expected.append(Sfx.duel_voice_path(game.objective.obi_wan.data, round_number))
+	var starts := []
+	var dialogue := []
+	var on_cue := func(path: String):
+		if path in expected:
+			dialogue.append(path)
+			starts.append(Time.get_ticks_msec())
+	Sfx.cue_played.connect(on_cue)
+	for round_number in [1, 2]:
+		game.round_num = round_number
+		game.objective.on_round_end(game)
+		await board._drain()
+	Sfx.cue_played.disconnect(on_cue)
+	check(dialogue == expected and expected[1] != expected[3]
+		and not expected.any(func(path): return path.is_empty()), "Real Hangar attacks play both speakers in order and vary Obi-Wan")
+	if dialogue != expected:
+		return
+	for i in range(1, starts.size()):
+		var clip: AudioStream = load(dialogue[i - 1])
+		check(starts[i] - starts[i - 1] >= (clip.get_length() - 0.09) * 1000.0,
+			"The next duel line starts after the previous clip finishes")
+	check(not Sfx._voice.playing, "The battle waits for the last duel line to finish")

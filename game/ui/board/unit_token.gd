@@ -7,14 +7,14 @@ signal inspect_requested(tok: UnitToken)
 signal drag_started(tok: UnitToken)
 signal drag_moved(tok: UnitToken, global_pos: Vector2)
 signal drag_released(tok: UnitToken, global_pos: Vector2)
-signal command_hold_started(tok: UnitToken, at: Vector2)
-signal command_hold_moved(tok: UnitToken, at: Vector2)
-signal command_hold_released(tok: UnitToken, at: Vector2)
+signal command_action_requested(tok: UnitToken)
 
 const SIZE := Vector2(158, 164)
 const FACE := Rect2(8, 22, 142, 94)
 const FACE_CENTER := FACE.position + FACE.size / 2.0
 const POWER_BADGE := Vector2(17, 89)
+const HEALTH_BADGE := Vector2(141, 89)
+const BADGE_HIT_SIZE := Vector2(34, 34)
 const MAX_VISIBLE_ATTACHMENTS := 3
 const ART_UV := Rect2(0.12, 0.13, 0.76, 0.46)        # art window on a portrait card render
 const LEADER_ART_UV := Rect2(0.10, 0.24, 0.37, 0.46)
@@ -46,6 +46,7 @@ var _press := false
 var _press_t := 0.0
 var _press_pos := Vector2.ZERO
 var _power_pressed := false
+var _health_pressed := false
 var _long := false
 var _dragging := false
 var _dying := false
@@ -183,14 +184,11 @@ func _process(dt: float) -> void:
 		_flash = maxf(0.0, _flash - dt * 3.0)
 	if highlight != Hi.NONE or _flash > 0.0 or inst.shield_count() > 0:
 		queue_redraw()
-	if _press and not _dragging and not _long and not _power_pressed:
+	if _press and not _dragging and not _long and not _power_pressed and not _health_pressed:
 		_press_t += dt
 		if _press_t > LONG_PRESS:
 			_long = true
-			if command_input:
-				command_hold_started.emit(self, _press_pos)
-			else:
-				inspect_requested.emit(self)
+			inspect_requested.emit(self)
 
 
 static func silhouette(rect: Rect2) -> PackedVector2Array:
@@ -251,7 +249,7 @@ func _draw() -> void:
 	if command_attack_ready:
 		draw_arc(POWER_BADGE, 18.0 + pulse * 2.0, 0.0, TAU, 24, Color(1.0, 0.44, 0.37, 0.7 + pulse * 0.3), 2.0, true)
 	draw_stat(self, POWER_BADGE, str(inst.power()), false, inst.power() != inst.printed_power())
-	draw_stat(self, Vector2(141, 89), str(inst.remaining_hp()), true, inst.max_hp() != inst.printed_hp(), inst.damage > 0)
+	draw_stat(self, HEALTH_BADGE, str(inst.remaining_hp()), true, inst.max_hp() != inst.printed_hp(), inst.damage > 0)
 	_draw_token_markers(pulse)
 	if inst.exhausted:
 		draw_rect(Rect2(33, 62, 92, 15), Color(0.04, 0.06, 0.09, 0.8))
@@ -362,6 +360,10 @@ func power_badge_global() -> Vector2:
 	return get_global_transform() * POWER_BADGE
 
 
+func _badge_contains(center: Vector2, at: Vector2) -> bool:
+	return Rect2(center - BADGE_HIT_SIZE / 2.0, BADGE_HIT_SIZE).has_point(at)
+
+
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
@@ -372,8 +374,9 @@ func _gui_input(ev: InputEvent) -> void:
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
-			_power_pressed = command_input and Rect2(POWER_BADGE - Vector2(17, 17), Vector2(34, 34)).has_point(mb.position)
-			if mb.double_click and not _power_pressed:
+			_power_pressed = command_input and _badge_contains(POWER_BADGE, mb.position)
+			_health_pressed = command_input and _badge_contains(HEALTH_BADGE, mb.position)
+			if mb.double_click and not _power_pressed and not _health_pressed:
 				inspect_requested.emit(self)
 				return
 			_press = true
@@ -384,17 +387,15 @@ func _gui_input(ev: InputEvent) -> void:
 			if _dragging:
 				_dragging = false
 				drag_released.emit(self, mb.global_position)
-			elif _press and _long and command_input:
-				command_hold_released.emit(self, mb.global_position)
-			elif _press and not _long and not _power_pressed:
+			elif _press and _health_pressed and _badge_contains(HEALTH_BADGE, mb.position):
+				command_action_requested.emit(self)
+			elif _press and not _long and not _power_pressed and not _health_pressed:
 				pressed.emit(self)
 			_press = false
 		accept_event()
 	elif ev is InputEventMouseMotion and _press:
 		var mm := ev as InputEventMouseMotion
-		if _long and command_input:
-			command_hold_moved.emit(self, mm.global_position)
-		elif not _dragging and not _long and mm.global_position.distance_to(_press_pos) > 16.0:
+		if not _dragging and not _long and mm.global_position.distance_to(_press_pos) > 16.0:
 			if command_input and not _power_pressed:
 				_press = false
 			else:

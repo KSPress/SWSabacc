@@ -4,6 +4,10 @@ extends Node
 signal changed
 
 var _pools: Dictionary = {}
+var _play_seconds := 0.0
+var _play_mode := ""
+var _play_date := ""
+var _play_unsaved := 0.0
 const PACK_PRICE := 1000
 const GM_START_CREDITS := 1000000
 const BATTLE_WIN := 100
@@ -22,7 +26,50 @@ func _ready() -> void:
 		_migrate_spotlight_starters()
 
 
+func _process(delta: float) -> void:
+	var screen := get_tree().current_scene
+	var mode := ""
+	if screen and get_window().has_focus():
+		var path := screen.scene_file_path
+		if path == Router.SCREENS["match"]:
+			var match_game: Match = screen.get("m")
+			if match_game and match_game.winner < 0:
+				mode = Router.params.get("mode", "quick")
+		elif path == Router.SCREENS["conquest"] and Conquest.run and Conquest.run.state["status"] == "active" and screen.get("_map") != null:
+			mode = "conquest"
+		elif path == Router.SCREENS["chapter"] and Save.run().get("status") == "active":
+			mode = "campaign"
+		elif path == Router.SCREENS["sabacc_war"] and screen.get("_playing_track") and not screen._table_finished():
+			mode = "sabacc_war" if Router.params.get("chapter_id", "").is_empty() else "campaign"
+	var date := today() if not mode.is_empty() else ""
+	if mode != _play_mode or date != _play_date:
+		_flush_play_time(true)
+		_play_mode = mode
+		_play_date = date
+	if not mode.is_empty():
+		_play_seconds += delta
+		if _play_seconds >= 1.0:
+			_flush_play_time()
+
+
+func _flush_play_time(save_now := false) -> void:
+	if _play_seconds > 0.0:
+		record_play_time(_play_mode, _play_seconds, _play_date)
+		_play_unsaved += _play_seconds
+		_play_seconds = 0.0
+	if _play_unsaved >= 30.0 or (save_now and _play_unsaved > 0.0):
+		Save.write()
+		_play_unsaved = 0.0
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
+		_flush_play_time(true)
+
+
 func reset_account() -> void:
+	_play_seconds = 0.0
+	_play_unsaved = 0.0
 	Save.data = Save.default_data()
 	Save.data["settings"] = Sabacc.settings.duplicate(true)
 	# Save the pending welcome state before navigation, including when the app
@@ -169,28 +216,43 @@ func daily_streak(date := "") -> int:
 	if date.is_empty():
 		date = today()
 	var days: Dictionary = account_stats()["daily_play"]
-	var offset := 0 if days.has(date) else -1
+	var offset := 0 if not days.get(date, {}).get("modes", {}).is_empty() else -1
 	var streak := 0
-	while days.has(play_date(date, offset)):
+	while not days.get(play_date(date, offset), {}).get("modes", {}).is_empty():
 		streak += 1
 		offset -= 1
 	return streak
+
+
+func _play_category(mode: String) -> String:
+	match mode:
+		"campaign", "spotlight": return "campaigns"
+		"conquest": return "conquest"
+		"sabacc_war": return "mini_games"
+	return "battles"
+
+
+func record_play_time(mode: String, seconds: float, date: String) -> void:
+	if seconds <= 0.0 or date.is_empty():
+		return
+	var days: Dictionary = account_stats()["daily_play"]
+	var activity: Dictionary = days.get_or_add(date, {"modes": {}, "aspects": {}})
+	var category := _play_category(mode)
+	var durations: Dictionary = activity.get_or_add("durations", {})
+	durations[category] = float(durations.get(category, 0.0)) + seconds
+	activity["seconds"] = float(activity.get("seconds", 0.0)) + seconds
 
 
 ## Called once per completed game, including wins, losses and draws.
 func record_play(mode: String, played_aspects: Dictionary, date := "") -> int:
 	if date.is_empty():
 		date = today()
-	var category := "battles"
-	match mode:
-		"campaign", "spotlight": category = "campaigns"
-		"conquest": category = "conquest"
-		"sabacc_war": category = "mini_games"
+	var category := _play_category(mode)
 	var stats := account_stats()
 	var days: Dictionary = stats["daily_play"]
-	var first := not days.has(date)
 	var activity: Dictionary = days.get_or_add(date, {"modes": {}, "aspects": {}})
 	var modes: Dictionary = activity["modes"]
+	var first := modes.is_empty()
 	modes[category] = int(modes.get(category, 0)) + 1
 	var aspects: Dictionary = activity["aspects"]
 	for aspect in played_aspects:

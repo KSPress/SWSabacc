@@ -1,3 +1,12 @@
+SWU Sabacc 8.3.9
+
+- Hold a commander to inspect it, tap the blue health badge for leader actions, and drag from the red power badge to attack with a mouse or touch.
+- Sabacc War reshuffles captured cards into the winner's deck and awards 10 credits per opposing card captured.
+- Episode IV, Chapter 2 cycles through Obi-Wan's duel lines and gives Vader and Obi-Wan separate speaking turns.
+- Galactic Conquest staggers fleets in crowded orbits so each card stays visible and selectable.
+- The streak heat map shows days played and brightens with play time.
+
+
 SWU Sabacc 8.3.8
 
 - Commander hold gestures use a softer pixelated glow drawn from the commander's aspects. Hold and drag to open the leader actions.

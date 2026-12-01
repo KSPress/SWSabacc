@@ -114,49 +114,50 @@ func _add_daily_activity(content: VBoxContainer, days: Dictionary) -> void:
 	column.add_child(reward)
 	var grid := GridContainer.new()
 	grid.columns = HEATMAP_WEEKS
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	column.add_child(grid)
-	var detail := UIKit.label("", 18, Sabacc.C_TEXT)
+	var detail := UIKit.label("Select a played day for details.", 18, Sabacc.C_TEXT)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(detail)
-	var legend := UIKit.label("Top half shows the mode. Bottom half shows the aspect. White glow marks Heroism. Dark shadow marks Villainy.", 16, Sabacc.C_DIM)
+	var legend := UIKit.label("Top half shows the mode. Bottom half shows the aspect. Brightness reflects play time. White glow marks Heroism. Dark shadow marks Villainy.", 16, Sabacc.C_DIM)
 	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(legend)
-	var weekday := int(Time.get_datetime_dict_from_datetime_string(today + "T00:00:00", true)["weekday"])
-	var today_column := HEATMAP_WEEKS - 1
-	for day in 7:
-		for week in HEATMAP_WEEKS:
-			var offset := (week - today_column) * 7 + day - weekday
-			var cell := DayCell.new()
-			grid.add_child(cell)
-			if offset > 0:
-				cell.hide_future()
-				continue
-			var date := Progression.play_date(today, offset)
-			var activity: Dictionary = days.get(date, {})
-			var modes: Dictionary = activity.get("modes", {})
-			var aspects: Dictionary = activity.get("aspects", {})
-			var favorite_mode := _favorite(modes, MODE_NAMES.keys())
-			var favorite_aspect := _favorite(aspects, ASPECT_COLORS.keys())
-			var alignment := signi(int(aspects.get("heroism", 0)) - int(aspects.get("villainy", 0)))
-			var summary := date + "  ·  No completed games"
-			if not activity.is_empty():
-				summary = "%s  ·  %s  ·  %s" % [date, MODE_NAMES.get(favorite_mode, "Played"),
-					favorite_aspect.capitalize() if not favorite_aspect.is_empty() else "No aspect played"]
-				if alignment != 0:
-					summary += "  ·  " + ("Heroism" if alignment > 0 else "Villainy")
-			cell.mode_tint = MODE_COLORS.get(favorite_mode, DayCell.EMPTY)
-			cell.aspect_tint = ASPECT_COLORS.get(favorite_aspect, DayCell.EMPTY)
-			cell.polarity = alignment
-			cell.today = offset == 0
-			cell.tooltip_text = summary
-			cell.accessibility_name = summary
-			cell.pressed.connect(func(): detail.text = summary)
-			cell.queue_redraw()
-			if cell.today:
-				detail.text = summary
+	for offset in range(1 - HEATMAP_WEEKS * 7, 1):
+		var date := Progression.play_date(today, offset)
+		var activity: Dictionary = days.get(date, {})
+		if activity.is_empty():
+			continue
+		var cell := DayCell.new()
+		grid.add_child(cell)
+		cell.play_seconds = float(activity.get("seconds", -1.0))
+		var modes: Dictionary = activity.get("modes", {})
+		if modes.is_empty():
+			modes = activity.get("durations", {})
+		var aspects: Dictionary = activity.get("aspects", {})
+		var favorite_mode := _favorite(modes, MODE_NAMES.keys())
+		var favorite_aspect := _favorite(aspects, ASPECT_COLORS.keys())
+		var alignment := signi(int(aspects.get("heroism", 0)) - int(aspects.get("villainy", 0)))
+		var summary := "%s  ·  %s  ·  %s" % [date, MODE_NAMES.get(favorite_mode, "Played"),
+			favorite_aspect.capitalize() if not favorite_aspect.is_empty() else "No aspect played"]
+		if cell.play_seconds >= 0.0:
+			var minutes := floori(cell.play_seconds / 60.0)
+			summary += "  ·  " + ("%d min played" % minutes if minutes > 0 else "Under 1 min played")
+		if alignment != 0:
+			summary += "  ·  " + ("Heroism" if alignment > 0 else "Villainy")
+		cell.mode_tint = MODE_COLORS.get(favorite_mode, DayCell.EMPTY)
+		cell.aspect_tint = ASPECT_COLORS.get(favorite_aspect, DayCell.EMPTY)
+		cell.polarity = alignment
+		cell.today = offset == 0
+		cell.tooltip_text = summary
+		cell.accessibility_name = summary
+		cell.pressed.connect(func(): detail.text = summary)
+		cell.queue_redraw()
+		if cell.today:
+			detail.text = summary
+	if grid.get_child_count() == 0:
+		detail.text = "Play a game to fill the heat map."
 
 
 func _center_item(content: VBoxContainer, caption: String, item: Control) -> void:
@@ -172,9 +173,9 @@ func _center_item(content: VBoxContainer, caption: String, item: Control) -> voi
 
 func _favorite(counts: Dictionary, candidates: Array) -> String:
 	var best := ""
-	var most := 0
+	var most := 0.0
 	for id in candidates:
-		var count := int(counts.get(id, 0))
+		var count := float(counts.get(id, 0))
 		if count > most or (count == most and count > 0 and str(id) < best):
 			most = count
 			best = str(id)
@@ -203,13 +204,15 @@ func relayout(_p: bool, rect: Rect2) -> void:
 
 class DayCell extends Button:
 	const EMPTY := Color("#253041")
+	const CELL_SIZE := 29.0
+	var play_seconds := -1.0
 	var mode_tint := EMPTY
 	var aspect_tint := EMPTY
 	var polarity := 0
 	var today := false
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(29, 29)
+		custom_minimum_size = Vector2.ONE * CELL_SIZE
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		for style in ["normal", "pressed", "hover", "disabled", "focus"]:
@@ -218,9 +221,12 @@ class DayCell extends Button:
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
 
-	func hide_future() -> void:
-		disabled = true
-		modulate.a = 0.0
+	func fill_opacity() -> float:
+		return 1.0 if play_seconds < 0.0 else clampf(play_seconds / 600.0, 0.0, 1.0)
+
+	func glow_strength() -> float:
+		var tiers := maxi(0, floori((play_seconds - 600.0) / 300.0))
+		return 1.0 - pow(0.78, tiers)
 
 	func _draw() -> void:
 		var extent := minf(size.x, size.y) - 4.0
@@ -229,13 +235,19 @@ class DayCell extends Button:
 		var ne := Vector2(tile.end.x, tile.position.y)
 		var se := tile.end
 		var sw := Vector2(tile.position.x, tile.end.y)
+		var opacity := fill_opacity()
+		var glow := glow_strength()
+		if glow > 0.0:
+			var tint := mode_tint.lerp(aspect_tint, 0.4).lightened(glow * 0.52)
+			for layer in range(4, 0, -1):
+				draw_rect(tile.grow(layer), Color(tint, glow * 0.20))
 		if polarity > 0:
-			draw_rect(tile.grow(2.0), Color(1.0, 1.0, 1.0, 0.2))
-			draw_rect(tile.grow(1.0), Color(1.0, 1.0, 1.0, 0.68))
+			draw_rect(tile.grow(2.0), Color(1.0, 1.0, 1.0, 0.2 * opacity))
+			draw_rect(tile.grow(1.0), Color(1.0, 1.0, 1.0, 0.68 * opacity))
 		elif polarity < 0:
-			draw_rect(tile.grow(1.5), Color("#050609"))
-		draw_colored_polygon(PackedVector2Array([nw, ne, se]), mode_tint)
-		draw_colored_polygon(PackedVector2Array([nw, se, sw]), aspect_tint)
+			draw_rect(tile.grow(1.5), Color(Color("#050609"), opacity))
+		draw_colored_polygon(PackedVector2Array([nw, ne, se]), Color(mode_tint.lightened(glow * 0.42), opacity))
+		draw_colored_polygon(PackedVector2Array([nw, se, sw]), Color(aspect_tint.lightened(glow * 0.42), opacity))
 		if today or has_focus():
 			draw_rect(tile.grow(1.0), Sabacc.C_TEXT, false, 1.0)
 

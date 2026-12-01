@@ -232,6 +232,23 @@ func acted(data: Dictionary) -> void:
 		play_clip(paths.pick_random(), "voice")
 
 
+func duel_voice_path(data: Dictionary, round_number: int) -> String:
+	var paths := character_paths(data, "action") + character_paths(data, "played")
+	if character_key(data) == "obi_wan kenobi":
+		paths.append_array(character_paths({"name": "Ben Kenobi"}, "played"))
+	var unique := {}
+	for path in paths:
+		if ResourceLoader.exists(path):
+			unique[path] = true
+	var rotation := unique.keys()
+	return "" if rotation.is_empty() else rotation[posmod(round_number - 1, rotation.size())]
+
+
+func wait_for_voice() -> void:
+	while _voice and _voice.playing:
+		await get_tree().process_frame
+
+
 func unit_kill(data: Dictionary) -> void:
 	var paths := character_paths(data, "kill")
 	if not paths.is_empty():

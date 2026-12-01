@@ -493,14 +493,22 @@ func test_death_star_chewbacca() -> void:
 
 func test_cantina_war() -> void:
 	var rules := preload("res://engine/cantina_war.gd")
-	check(rules.resolve([5], [3])["delta"] == 10 and rules.resolve([2], [4])["delta"] == -10
-		and rules.resolve([4], [4])["delta"] == 0, "Number cards settle the fixed ten-credit stake")
-	check(rules.resolve([8], [6])["delta"] == 10, "Circle trumps the highest number")
-	var boost: Dictionary = rules.resolve([7, 4], [6])
-	check(boost["delta"] == 10 and boost["reveals"][1]["cards"] == [4, 0], "Lines reveal a second card and add three")
-	var war: Dictionary = rules.resolve([8, 4, 5, 6, 1], [7, 1, 2, 3, 6])
-	check(war["delta"] == -10 and war["reveals"].size() == 5 and war["reveals"][3]["cards"] == [9, 9]
-		and war["reveals"][4]["cards"] == [1, 6], "Face-card War burns three cards and the fourth determines who wins")
+	var win: Dictionary = rules.resolve([5, 1], [3, 2])
+	check(win["delta"] == 10 and win["decks"][1] == [2] and win["decks"][0].size() == 3
+		and 3 in win["decks"][0], "Win captures the opposing card and credits it once")
+	var loss: Dictionary = rules.resolve([2], [4])
+	check(loss["delta"] == 0 and loss["winner"] == 1 and loss["decks"][0].is_empty()
+		and loss["decks"][1].size() == 2, "Loss transfers the cards without a payout")
+	check(rules.resolve([8], [7])["reveals"].size() == 1, "Circle and lines resolve as ordinary highest ranks")
+	var war: Dictionary = rules.resolve([8, 4, 5, 6, 7], [8, 1, 2, 3, 6])
+	check(war["delta"] == 50 and war["reveals"].size() == 5 and war["reveals"][3]["cards"] == [9, 9]
+		and war["reveals"][4]["cards"] == [7, 6] and war["decks"][0].size() == 10
+		and war["decks"][1].is_empty(), "Equal ranks put the entire War pile at stake and pay for all opposing cards")
+	var short: Dictionary = rules.resolve([4, 2], [4, 1, 2, 3, 6])
+	check(short["winner"] == 1 and short["decks"][0].is_empty() and short["decks"][1].size() == 7,
+		"A player with fewer than four cards saves one face-up card and cannot lose cards outside the pot")
+	var tie: Dictionary = rules.resolve([4], [4])
+	check(tie["winner"] == -1 and tie["decks"] == [[4], [4]], "Simultaneous exhaustion returns the cards in a stalemate")
 	check(rules.deal(103) == rules.deal(103), "Cantina hands are reproducible across save reloads")
 
 
