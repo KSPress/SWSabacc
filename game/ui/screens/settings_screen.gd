@@ -94,7 +94,7 @@ func build() -> void:
 	gm_box.add_child(UIKit.label("NORMAL PROGRESSION                         GM UNLOCK ALL", 16, Sabacc.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	_box.add_child(gm_box)
 	_refresh_gm(false)
-	var theme_help := UIKit.label("GM mode includes a separate 1m test wallet and test packs. Switch back to resume your regular collection.", 17, Sabacc.C_DIM)
+	var theme_help := UIKit.label("GM mode opens every available Saga chapter and uses separate test saves, a 1m test wallet, and test packs.", 17, Sabacc.C_DIM)
 	theme_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(theme_help)
 	_toggle("Performance mode (static backgrounds, fewer particles)", "perf_mode")

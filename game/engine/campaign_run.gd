@@ -38,6 +38,17 @@ static func update_starter_deck(run: Dictionary, chapter: Dictionary) -> bool:
 		var index := deck.find(pair[0])
 		if index >= 0:
 			deck[index] = pair[1]
+	var visited: Array = run.get("visited", [])
+	var removed: Array = chapter.get("starter_removed_cards", []).duplicate()
+	for node_id in chapter.get("starter_story_departures", []):
+		if node_id in visited:
+			removed.append_array(node_by_id(chapter, node_id).get("on_clear", {}).get("remove_cards", []))
+	if not removed.is_empty():
+		run["deck"] = deck.filter(func(id): return id not in removed)
+	for node_id in chapter.get("starter_story_recruits", {}):
+		var companion: String = chapter["starter_story_recruits"][node_id]
+		if node_id in visited and companion not in run["deck"]:
+			run["deck"].append(companion)
 	run["starter_revision"] = revision
 	return true
 

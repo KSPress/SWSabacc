@@ -1,3 +1,10 @@
+SWU Sabacc 8.4.4
+
+- Episode I Chapter 1 starts with Qui-Gon, Obi-Wan, and a deck of upgrades and events. Jar Jar joins midway through either swamp route.
+- Episode II Chapter 1 uses Episode II Anakin and Jar Jar on Coruscant. The party splits before Obi-Wan goes to Kamino.
+- Game Master mode opens all 18 playable Saga chapters and stores test runs and clears separately from normal campaign progress.
+
+
 SWU Sabacc 8.4.3
 
 - Episode IV Chapter 2 uses the Death Star hangar on its chapter map. The Filthy Dianoga fight uses the trash compactor art, and Obi-Wan and Vader use lightsaber animations in the finale.

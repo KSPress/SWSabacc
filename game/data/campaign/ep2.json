@@ -48,14 +48,14 @@
       "base_hp_override": 24,
       "player_extra_resources": 2,
       "starting_deck": [
-        "SEC_201",
+        "KYB_005",
         "TWI_192",
         "TWI_192",
-        "LOF_190",
+        "KYB_005",
         "TWI_059",
-        "HMW_084",
-        "LOF_094",
-        "LOF_145",
+        "SEC_111",
+        "SOR_073",
+        "TWI_221",
         "TS26_062",
         "TWI_193",
         "SOR_054",
@@ -63,7 +63,7 @@
         "LOF_053",
         "LOF_053",
         "LOF_261",
-        "TWI_122",
+        "TWI_223",
         "TWI_127",
         "TWI_099",
         "TWI_052",
@@ -71,22 +71,22 @@
       ],
       "reward_pool": [
         "TWI_052",
-        "TS26_040",
-        "SEC_205",
         "SOR_054",
-        "TWI_192",
-        "TWI_193",
-        "TWI_241",
-        "TWI_045",
-        "TWI_048",
+        "LOF_053",
+        "LOF_176",
         "TWI_127",
-        "TWI_171",
-        "LOF_094"
+        "TWI_221",
+        "TWI_223",
+        "TWI_074",
+        "SOR_073",
+        "TWI_099",
+        "LOF_261",
+        "SOR_074"
       ],
       "unlocks_on_clear": [
         "TWI_003",
         "TWI_052",
-        "TS26_040"
+        "TWI_223"
       ],
       "treasures": [
         "field_supplies",
@@ -214,9 +214,13 @@
           },
           "player_preplaced": [
             {
-              "id": "LOF_190",
+              "id": "KYB_005",
               "ready": true
             }
+          ],
+          "deploy_from_deck": [
+            "KYB_005",
+            "TWI_192"
           ]
         },
         {
@@ -367,18 +371,25 @@
           },
           "player_preplaced": [
             {
-              "id": "TS26_040",
+              "id": "KYB_005",
               "ready": true
             }
           ],
           "on_clear": {
             "remove_cards": [
-              "SEC_201",
-              "LOF_190"
+              "KYB_005",
+              "SEC_111",
+              "TWI_192",
+              "TS26_062",
+              "TWI_193",
+              "TWI_059"
             ],
             "heal": 4,
-            "message": "Anakin leaves to protect Padmé. Obi-Wan follows the assassin’s trail to Kamino."
-          }
+            "message": "Anakin leaves to protect Padmé. Jar Jar stays on Coruscant while Obi-Wan follows the trail to Kamino."
+          },
+          "deploy_from_deck": [
+            "KYB_005"
+          ]
         },
         {
           "id": "kamino_arrival",
@@ -392,7 +403,7 @@
                 "effect": {
                   "add_cards": [
                     "TWI_241",
-                    "SEC_205"
+                    "TWI_074"
                   ]
                 }
               },
@@ -400,8 +411,8 @@
                 "label": "Follow the landing records",
                 "effect": {
                   "add_cards": [
-                    "TS26_040",
-                    "TWI_048"
+                    "TWI_223",
+                    "LOF_176"
                   ]
                 }
               }
@@ -457,13 +468,7 @@
           ],
           "battle_rules": {
             "deck_out_damage": 0
-          },
-          "player_preplaced": [
-            {
-              "id": "TS26_040",
-              "ready": true
-            }
-          ]
+          }
         },
         {
           "id": "clone_briefing",
@@ -561,12 +566,6 @@
           "battle_rules": {
             "deck_out_damage": 0
           },
-          "player_preplaced": [
-            {
-              "id": "TS26_040",
-              "ready": true
-            }
-          ],
           "ending": "Jango escapes the platform with Boba. Obi-Wan tracks their ship to Geonosis."
         },
         {
@@ -691,10 +690,10 @@
                 }
               },
               {
-                "label": "Recruit Obi-Wan Kenobi",
+                "label": "Follow the informant’s lead",
                 "effect": {
                   "add_cards": [
-                    "TS26_040"
+                    "TWI_221"
                   ]
                 },
                 "outcomes": [
@@ -893,7 +892,42 @@
           ]
         }
       ],
-      "next_chapter": "ep2_ch2_anakin"
+      "next_chapter": "ep2_ch2_anakin",
+      "starter_revision": 1,
+      "starter_replacements": [
+        [
+          "SEC_201",
+          "KYB_005"
+        ],
+        [
+          "LOF_190",
+          "KYB_005"
+        ],
+        [
+          "HMW_084",
+          "SEC_111"
+        ],
+        [
+          "LOF_094",
+          "SOR_073"
+        ],
+        [
+          "LOF_145",
+          "TWI_221"
+        ],
+        [
+          "TWI_122",
+          "TWI_223"
+        ]
+      ],
+      "starter_removed_cards": [
+        "HMW_084",
+        "SEC_201",
+        "LOF_190",
+        "LOF_094",
+        "LOF_145"
+      ],
+      "starter_story_departures": ["zam"]
     },
     {
       "id": "ep2_ch2_anakin",

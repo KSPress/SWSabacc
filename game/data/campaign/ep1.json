@@ -48,40 +48,40 @@
       "base_hp_override": 24,
       "player_extra_resources": 2,
       "starting_deck": [
-        "SEC_095",
-        "SEC_095",
-        "TWI_059",
+        "SOR_073",
+        "SOR_073",
+        "LOF_176",
         "LOF_096",
         "LOF_096",
-        "LOF_094",
-        "LOF_145",
-        "TWI_193",
-        "TWI_193",
-        "TWI_192",
-        "SEC_120",
+        "LOF_205",
+        "SOR_055",
+        "TWI_074",
+        "LOF_123",
+        "LOF_261",
+        "SOR_074",
         "LOF_201",
         "LOF_201",
         "SOR_054",
         "TWI_052",
         "TWI_099",
-        "TWI_122",
-        "TWI_171",
+        "LOF_152",
+        "LOF_176",
         "TWI_127",
         "LOF_053"
       ],
       "reward_pool": [
         "LOF_201",
-        "LOF_096",
-        "LOF_094",
+        "SOR_054",
+        "LOF_053",
+        "LOF_261",
         "TWI_052",
-        "TWI_193",
-        "HMW_084",
-        "TWI_202",
-        "LOF_247",
-        "HMW_226",
-        "SEC_120",
-        "TWI_099",
-        "TWI_171"
+        "LOF_205",
+        "SOR_073",
+        "SOR_055",
+        "TWI_074",
+        "LOF_176",
+        "LOF_152",
+        "SOR_074"
       ],
       "unlocks_on_clear": [
         "LOF_016",
@@ -198,6 +198,9 @@
               "id": "LOF_096",
               "ready": true
             }
+          ],
+          "deploy_from_deck": [
+            "LOF_096"
           ]
         },
         {
@@ -246,7 +249,16 @@
           ],
           "battle_rules": {
             "deck_out_damage": 0
-          }
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            }
+          ],
+          "deploy_from_deck": [
+            "LOF_096"
+          ]
         },
         {
           "id": "service_tunnels",
@@ -290,7 +302,16 @@
           ],
           "battle_rules": {
             "deck_out_damage": 0
-          }
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            }
+          ],
+          "deploy_from_deck": [
+            "LOF_096"
+          ]
         },
         {
           "id": "jar_jar",
@@ -304,17 +325,17 @@
                 "effect": {
                   "add_cards": [
                     "TWI_202",
-                    "HMW_084"
+                    "TWI_074"
                   ],
                   "heal": 4
                 }
               },
               {
-                "label": "Take the high bank",
+                "label": "Follow Jar Jar along the high bank",
                 "effect": {
                   "add_cards": [
-                    "TWI_059",
-                    "LOF_247"
+                    "TWI_202",
+                    "SOR_073"
                   ],
                   "heal": 4
                 }
@@ -375,6 +396,10 @@
               "id": "LOF_096",
               "ready": true
             }
+          ],
+          "deploy_from_deck": [
+            "LOF_096",
+            "TWI_202"
           ]
         },
         {
@@ -423,7 +448,16 @@
           ],
           "battle_rules": {
             "deck_out_damage": 0
-          }
+          },
+          "player_preplaced": [
+            {
+              "id": "LOF_096",
+              "ready": true
+            }
+          ],
+          "deploy_from_deck": [
+            "LOF_096"
+          ]
         },
         {
           "id": "gungan_cache",
@@ -504,11 +538,15 @@
               "ready": true
             },
             {
-              "id": "HMW_084",
+              "id": "TWI_202",
               "ready": true
             }
           ],
-          "ending": "Jar Jar leads the Jedi to safety as the Federation tightens its grip on Naboo."
+          "ending": "Jar Jar leads the Jedi to safety as the Federation tightens its grip on Naboo.",
+          "deploy_from_deck": [
+            "LOF_096",
+            "TWI_202"
+          ]
         },
         {
           "id": "optional_1_1",
@@ -532,10 +570,10 @@
                 }
               },
               {
-                "label": "Recruit Jedi Consular",
+                "label": "Practice deflecting fire",
                 "effect": {
                   "add_cards": [
-                    "LOF_094"
+                    "SOR_073"
                   ]
                 },
                 "outcomes": [
@@ -632,10 +670,10 @@
                 }
               },
               {
-                "label": "Recruit Gungan Warrior",
+                "label": "Learn to move through the reeds",
                 "effect": {
                   "add_cards": [
-                    "LOF_247"
+                    "LOF_205"
                   ]
                 },
                 "outcomes": [
@@ -732,10 +770,10 @@
                 }
               },
               {
-                "label": "Recruit Gunga City Guard",
+                "label": "Prepare for the crossing",
                 "effect": {
                   "add_cards": [
-                    "HMW_084"
+                    "TWI_074"
                   ]
                 },
                 "outcomes": [
@@ -834,7 +872,69 @@
           ]
         }
       ],
-      "next_chapter": "ep1_ch2_chosen"
+      "next_chapter": "ep1_ch2_chosen",
+      "starter_revision": 1,
+      "starter_replacements": [
+        [
+          "SEC_095",
+          "SOR_073"
+        ],
+        [
+          "SEC_095",
+          "SOR_073"
+        ],
+        [
+          "TWI_059",
+          "LOF_176"
+        ],
+        [
+          "LOF_094",
+          "LOF_205"
+        ],
+        [
+          "LOF_145",
+          "SOR_055"
+        ],
+        [
+          "TWI_193",
+          "TWI_074"
+        ],
+        [
+          "TWI_193",
+          "LOF_123"
+        ],
+        [
+          "TWI_192",
+          "LOF_261"
+        ],
+        [
+          "SEC_120",
+          "SOR_074"
+        ],
+        [
+          "TWI_122",
+          "LOF_152"
+        ],
+        [
+          "TWI_171",
+          "LOF_176"
+        ]
+      ],
+      "starter_removed_cards": [
+        "SEC_095",
+        "TWI_059",
+        "LOF_094",
+        "LOF_145",
+        "TWI_193",
+        "TWI_192",
+        "SEC_120",
+        "HMW_084",
+        "LOF_247",
+        "HMW_226"
+      ],
+      "starter_story_recruits": {
+        "jar_jar": "TWI_202"
+      }
     },
     {
       "id": "ep1_ch2_chosen",

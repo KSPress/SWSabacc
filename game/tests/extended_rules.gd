@@ -137,6 +137,7 @@ func _init() -> void:
 	test_campaign_redesign()
 	test_death_star_saga()
 	test_saga_choice_and_leader_state()
+	run_card_case(test_campaign_anakin, ["KYB_005"])
 	run_card_case(test_death_star_chewbacca, ["SOR_003", "SOR_196"])
 	test_cantina_war()
 	run_card_case(test_campaign_rule_fixes, ["JTL_092", "LAW_171", "TWI_041"])
@@ -248,6 +249,20 @@ func _init() -> void:
 	test_bot_combined_cost_targets()
 	print("EXTENDED RULES: %d passed, %d failed" % [passes, failures])
 	quit(1 if failures else 0)
+
+
+func test_campaign_anakin() -> void:
+	var m := funded_match()
+	var previous_ally := add_unit(m, 0, "SOR_095")
+	previous_ally.entered_phase = m.phase_serial - 1
+	var anakin := add_unit(m, 0, "KYB_005")
+	var new_ally := add_unit(m, 0, "SEC_111")
+	var enemy := add_unit(m, 1, "SOR_128")
+	check(m.attack_targets(enemy) == [anakin.uid], "Campaign Anakin's Sentinel screens other ground targets")
+	check(m.do_action({"a": "attack", "uid": anakin.uid, "target": m.players[1].base.uid})
+		and m.pending.get("options", []) == [new_ally.uid] and m.submit_choice([new_ally.uid])
+		and new_ally.shield_count() == 1 and anakin.shield_count() == 0 and previous_ally.shield_count() == 0,
+		"Campaign Anakin shields another friendly unit that entered this phase when he attacks")
 
 
 func test_campaign_redesign() -> void:

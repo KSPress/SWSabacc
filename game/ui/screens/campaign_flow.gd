@@ -12,7 +12,7 @@ static func treasures_for(chapter: Dictionary) -> Dictionary:
 
 
 static func chapter_unlocked(chapter: Dictionary) -> bool:
-	if int(chapter.get("number", 1)) == 1:
+	if Cosmetics.state()["gm"] or int(chapter.get("number", 1)) == 1:
 		return true
 	var ep := episode_data(int(chapter.get("episode", 4)))
 	for ch in ep.get("chapters", []):

@@ -96,23 +96,29 @@ func unlock(ids: Array) -> Array:
 	return new
 
 
+func _campaign() -> Dictionary:
+	var key := "gm_campaign" if Cosmetics.state()["gm"] else "campaign"
+	return data.get_or_add(key, {"cleared": [], "run": {}})
+
+
 func run() -> Dictionary:
-	return data["campaign"].get("run", {})
+	return _campaign().get("run", {})
 
 
 func set_run(r: Dictionary) -> void:
-	data["campaign"]["run"] = r
+	_campaign()["run"] = r
 	write()
 
 
 func clear_chapter(ch: String) -> void:
-	if not (ch in data["campaign"]["cleared"]):
-		data["campaign"]["cleared"].append(ch)
+	var cleared: Array = _campaign()["cleared"]
+	if ch not in cleared:
+		cleared.append(ch)
 	write()
 
 
 func is_cleared(ch: String) -> bool:
-	return ch in data["campaign"]["cleared"]
+	return ch in _campaign()["cleared"]
 
 
 # ---------------------------------------------------------------- decks

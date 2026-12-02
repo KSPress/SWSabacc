@@ -96,6 +96,36 @@
       "text": "",
       "art": "",
       "theme": "tatooine"
+    },
+    "KYB_005": {
+      "id": "KYB_005",
+      "set": "KYB",
+      "number": "005",
+      "name": "Anakin Skywalker",
+      "subtitle": "Protect Her at All Costs",
+      "type": "unit",
+      "arena": "ground",
+      "cost": 5,
+      "power": 4,
+      "hp": 5,
+      "aspects": ["vigilance", "heroism"],
+      "traits": ["force", "jedi", "republic"],
+      "unique": true,
+      "keywords": [{"k": "sentinel"}],
+      "text": "Sentinel\nOn Attack: Give a Shield token to another friendly unit that entered play this phase.",
+      "abilities": [
+        {
+          "trigger": "on_attack",
+          "text": "On Attack: Give a Shield token to another friendly unit that entered play this phase.",
+          "effects": [
+            {
+              "op": "shield",
+              "t": {"s": "choose", "kind": "unit", "side": "friendly", "other": true, "entered_this_phase": true}
+            }
+          ]
+        }
+      ],
+      "art": "TS26_002_b"
     }
   }
 }

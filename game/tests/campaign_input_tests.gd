@@ -7,6 +7,7 @@ func _run() -> void:
 	if only == "saga-campaigns":
 		await _test_saga_menu_and_completion()
 		await _test_deathstar_backgrounds()
+		await _test_gm_chapter_access()
 		print("SAGA INPUT: %d checks, %d failed" % [checks, failures])
 		if failures:
 			get_tree().quit(1)
@@ -612,3 +613,26 @@ func _test_deathstar_backgrounds() -> void:
 	await _go("chapter", route_params)
 	check(get_tree().current_scene.bg._location == "saga_deathstar_hangar",
 		"The Death Star chapter returns to the hangar after the compactor fight")
+
+
+func _test_gm_chapter_access() -> void:
+	var normal_run := Save.run().duplicate(true)
+	await _go("settings")
+	get_tree().current_scene._commit_gm(true)
+	check(Save.run().is_empty(), "GM mode starts with its own campaign save")
+	await _go("episodes")
+	var screen := get_tree().current_scene
+	for number in CardDB.episodes:
+		screen._show_episode(number)
+		await get_tree().process_frame
+		for chapter in CampaignFlow.episode_data(number)["chapters"]:
+			var button := _button(screen._detail, "Chapter %d ·" % int(chapter["number"]))
+			check(button != null and not button.disabled, "GM mode opens %s" % chapter["id"])
+
+	var chapter := CardDB.chapter("ep2_ch3_geonosis")
+	Save.clear_chapter(chapter["id"])
+	CampaignFlow.start_run(chapter, chapter["leader_options"][0])
+	await _go("settings")
+	get_tree().current_scene._commit_gm(false)
+	check(Save.run() == normal_run and not Save.is_cleared(chapter["id"]) and not CampaignFlow.chapter_unlocked(chapter),
+		"Normal campaign progress resumes when GM testing ends")

@@ -26,6 +26,7 @@ func _init() -> void:
 					print("ROUTES %s / %s: %d/3 clear" % [chapter["id"], leader, cleared])
 					check(cleared > 0, "%s / %s clears a full route" % [chapter["id"], leader])
 	check_story_objectives()
+	check_story_starters()
 	print("SAGA CAMPAIGN CHECKS: %d passed, %d failed" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -64,6 +65,54 @@ func check_route(chapter: Dictionary) -> void:
 func check_cards(cards: Array, node: Dictionary) -> void:
 	for id in cards:
 		check(lib.has(id), "%s uses catalog card %s" % [node["id"], id])
+
+
+func check_story_starters() -> void:
+	var chapter := _chapter(1, "ep1_ch1_naboo")
+	var run := CampaignRun.start(chapter, "LOF_016", 37)
+	var unit_ids: Array = run["deck"].filter(func(id): return lib.get_card(id).get("type") == "unit")
+	check(run["deck"].size() == 20 and unit_ids == ["LOF_096", "LOF_096"],
+		"Qui-Gon's starter deck contains only Obi-Wan and 18 upgrades and events")
+	check(chapter["reward_pool"].all(func(id): return lib.get_card(id).get("type") in ["event", "upgrade"]),
+		"Episode I chapter rewards support the two Jedi")
+	var meeting := CampaignRun.node_by_id(chapter, "jar_jar")
+	for choice in meeting["event"]["choices"]:
+		var branch := run.duplicate(true)
+		CampaignRun.apply_effect(branch, chapter, CampaignRun.event_effect(branch, meeting, choice))
+		check(branch["deck"].count("TWI_202") == 1, "Both swamp routes recruit Jar Jar")
+
+	var older := run.duplicate(true)
+	older["starter_revision"] = 0
+	older["deck"] = ["LOF_096", "TWI_193", "LOF_247"]
+	CampaignRun.complete_node(older, "jar_jar")
+	check(CampaignRun.update_starter_deck(older, chapter) and "TWI_202" in older["deck"]
+		and "TWI_193" not in older["deck"] and "LOF_247" not in older["deck"],
+		"An existing mid-chapter run keeps its route and gains Jar Jar if the old event skipped him")
+
+	chapter = _chapter(2, "ep2_ch1_kamino")
+	run = CampaignRun.start(chapter, "TWI_003", 37)
+	var anakin: Dictionary = lib.get_card("KYB_005")
+	check(anakin.get("type") == "unit" and anakin.get("art") == "TS26_002_b"
+		and run["deck"].count("KYB_005") == 2 and "SEC_111" in run["deck"]
+		and not ["SEC_201", "LOF_190", "HMW_084"].any(func(id): return id in run["deck"]),
+		"The Coruscant deck features Episode II Anakin and Jar Jar")
+	var zam := CampaignRun.node_by_id(chapter, "zam")
+	CampaignRun.apply_battle_rewards(run, chapter, zam)
+	check(not ["KYB_005", "SEC_111", "TWI_192", "TWI_193", "TS26_062"].any(func(id): return id in run["deck"]),
+		"Coruscant companions leave before Obi-Wan follows the trail to Kamino")
+	run["starter_revision"] = 0
+	run["deck"].append_array(["HMW_084", "TWI_192", "TWI_193"])
+	CampaignRun.complete_node(run, "zam")
+	check(CampaignRun.update_starter_deck(run, chapter) and not ["HMW_084", "SEC_111", "TWI_192", "TWI_193"].any(
+		func(id): return id in run["deck"]), "Existing Kamino runs keep moving without the Coruscant allies")
+
+
+func _chapter(episode: int, id: String) -> Dictionary:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/ep%d.json" % episode))
+	for chapter in data["chapters"]:
+		if chapter["id"] == id:
+			return chapter
+	return {}
 
 
 func play_chapter(chapter: Dictionary, leader: String, episode: Dictionary, seed_value: int) -> bool:
