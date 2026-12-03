@@ -43,14 +43,18 @@ static func act(m: Match) -> Dictionary:
 	# (taking the initiative early hands the opponent free attacks).
 	var best: Dictionary = {}
 	var best_s := -INF
+	var level: int = m.players[p].ai_level
+	var imprecision := 0.0 if level < 0 else maxf(0.0, 4.0 - level) * 1.3
 	for a in acts:
 		if a["a"] in ["claim", "pass"]:
 			continue
 		var s := score_action(m, p, a)
+		if imprecision > 0.0 and absf(s) < 90.0:
+			s += m.rng.randf_range(-imprecision, imprecision)
 		if s > best_s:
 			best_s = s
 			best = a
-	if best_s < 0.6:
+	if best_s < 0.6 and {"a": "pass"} in acts:
 		best = {"a": "pass"}
 		var claim_s := 0.0
 		for a in acts:
@@ -82,12 +86,20 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 			return 1.5
 		"deploy":
 			return 7.0
-		"play", "smuggle":
+		"deploy_pilot":
+			return 9.0
+		"pilot":
+			var pilot := m.card(a["uid"])
+			var data: Dictionary = pilot.data["pilot"]
+			return 2.5 + int(data["power"]) * 0.8 + int(data["hp"]) * 0.65
+		"play", "smuggle", "play_alt":
 			var c := m.card(a["uid"])
-			var cost := m.play_cost(p, c, a["a"] == "smuggle")
-			var s := 2.0 + cost * 0.9
+			var cost := m.play_cost(p, c, a["a"] == "smuggle", m.discard_play_options(p, c))
+			var s := 2.0 + (0.0 if a["a"] == "play_alt" else cost * 0.9)
 			match c.card_type():
 				"unit":
+					if c.flags.get("hunt_target", false):
+						s += 12.0
 					s += c.printed_power() * 0.4 + c.printed_hp() * 0.3 + c.keyword_list().size() * 0.4
 				"event":
 					s += _event_value(m, p, c) - 1.0
@@ -97,11 +109,16 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 		"attack":
 			var at := m.card(a["uid"])
 			var t := m.card(a["target"])
-			if t.zone == "base":
+			if t.is_base():
 				var dmg := at.power(true)
 				var s: float = dmg * 0.9 * w["face"]
 				if dmg >= foe.base_remaining():
 					s += 100.0
+				elif me.ai_level >= 2 and dmg * 2 >= foe.base_remaining():
+					s += 1.8
+				if t.is_commander() and at.shield_count() == 0:
+					var counter := t.power()
+					s -= (unit_value(at) if counter >= at.remaining_hp() else counter * 0.2) * w["keep_units"]
 				return s + 0.2
 			var ap := at.power(true)
 			var dp := t.power()
@@ -110,10 +127,28 @@ static func score_action(m: Match, p: int, a: Dictionary) -> float:
 			var s2 := 0.0
 			s2 += (unit_value(t) * 1.3 if kills else ap * 0.35) * w["trade"]
 			s2 -= (unit_value(at) if dies else dp * 0.2) * w["keep_units"]
+			if me.ai_level >= 2 and kills and not t.exhausted:
+				s2 += t.power(true) * 0.65
+				if t.power(true) >= me.base_remaining():
+					s2 += 22.0
 			if t.flags.get("protected", false):
 				s2 += 8.0
+			if m.rules.name == "campaign" and ap > 0 and not t.flags.get("protected", false):
+				# A swarm can clear a Sentinel over several attacks. Passing or
+				# claiming a token leaves that same blocker in place next round.
+				var follow_up := me.units_in(at.zone).any(func(ally):
+					return ally != at and not ally.exhausted and ally.power(true) > 0)
+				if not dies or kills or follow_up:
+					s2 = maxf(s2, 0.8 + minf(ap, t.remaining_hp()) * 0.2)
 			return s2
 		"ability":
+			var source := m.card(a["uid"])
+			var abilities := source.abilities_with("action")
+			var index: int = a["idx"]
+			if index < abilities.size():
+				var effects: Array = abilities[index].get("effects", [])
+				if not effects.is_empty() and effects[0].get("op") == "_resource_hand" and me.hand.is_empty():
+					return -1.0
 			return 1.5
 	return 0.0
 
@@ -141,6 +176,12 @@ static func choose(m: Match) -> Array:
 	var pd := m.pending
 	var p: int = pd["player"]
 	var opts: Array = pd["options"]
+	if pd.get("effect", {}).get("op") == "optional_play_cost":
+		var ordered := opts.duplicate()
+		ordered.sort_custom(func(left, right): return unit_value(m.card(left)) < unit_value(m.card(right)))
+		var payment := ordered.slice(0, pd["min"])
+		m.submit_choice(payment)
+		return payment
 	var mn: int = pd["min"]
 	var mx: int = pd["max"]
 	var sel: Array = []
@@ -154,15 +195,29 @@ static func choose(m: Match) -> Array:
 			sel = [1 if cheap < 2 else 0]
 		"yesno":
 			sel = [1]
+			if pd.get("op") == "_choose_combat_order":
+				var attacker := m.card(m.attack.get("a", 0))
+				var defender := m.card(m.attack.get("t", 0))
+				if defender.power() >= attacker.remaining_hp() and attacker.shield_count() == 0:
+					sel = [0]
+		"damage_assignment":
+			var ranked := opts.duplicate()
+			var assigned: Dictionary = pd.get("assigned", {})
+			ranked.sort_custom(func(a, b):
+				return _damage_assignment_score(m.card(a), assigned, pd["hostile"]) \
+					> _damage_assignment_score(m.card(b), assigned, pd["hostile"]))
+			sel = ranked.slice(0, 1)
 		"option":
 			# prefer the option with the most immediately useful effects;
 			# when an opponent forces the choice, pick the least harmful
 			var opt_list: Array = pd.get("effect", {}).get("options", [])
-			var best_i := 0
+			var best_i: int = opts[0]
 			var best_v := -INF
 			var src := m.card(pd.get("src", 0))
 			var mine: bool = src == null or src.controller == p
-			for i in opt_list.size():
+			for i in opts:
+				if i < 0 or i >= opt_list.size():
+					continue
 				var v := 0.0
 				for ef in opt_list[i].get("effects", []):
 					var op: String = ef.get("op", "")
@@ -188,9 +243,35 @@ static func choose(m: Match) -> Array:
 				if m.card(uid).cost() > res + 2:
 					sel.append(uid)
 		"search":
-			var ranked2 := opts.duplicate()
-			ranked2.sort_custom(func(a, b): return m.card(a).cost() > m.card(b).cost())
-			sel = ranked2.slice(0, mx)
+			var ranked := opts.duplicate()
+			ranked.sort_custom(func(a, b): return m.card(a).cost() > m.card(b).cost())
+			for uid in ranked:
+				if sel.size() >= mx:
+					break
+				if Effects.selection_allowed(m, sel + [uid], pd.get("effect", {})):
+					sel.append(uid)
+		"disclose":
+			var required: Array = pd["effect"].get("aspects", [])
+			var any_aspect: bool = pd["effect"].get("any_aspect", false)
+			sel = opts.slice(0, 1) if required.is_empty() or any_aspect else opts.duplicate()
+			if not required.is_empty() and not any_aspect:
+				for uid in opts:
+					var without_card := sel.duplicate()
+					without_card.erase(uid)
+					if Effects.covers_aspects(m, without_card, required):
+						sel = without_card
+		"name_card":
+			var labels: Array = pd["labels"]
+			var visible: Array = pd.get("reveal", []).map(func(uid): return m.card(uid))
+			visible.append_array(m.players[m.opp(p)].units)
+			visible.append_array(m.players[m.opp(p)].discard)
+			var suggestion := visible.filter(func(card): return card != null and card.name() in labels)
+			if not suggestion.is_empty():
+				sel = [opts[labels.find(suggestion[0].name())]]
+		"disclosure_reveal":
+			pass
+		"ready_resources":
+			sel = opts.slice(0, mx)
 		"hand" when pd.get("op", "") == "play_from_hand":
 			var best := opts.duplicate()
 			best.sort_custom(func(a, b): return m.card(a).cost() > m.card(b).cost())
@@ -200,17 +281,29 @@ static func choose(m: Match) -> Array:
 			ranked3.sort_custom(func(a, b): return m.card(a).cost() < m.card(b).cost())
 			if pd.get("player", p) != p:
 				ranked3.reverse()
-			sel = ranked3.slice(0, mn)
+			var discard_count := mx if pd.get("effect", {}).get("require_full_count", false) else mn
+			sel = ranked3.slice(0, discard_count)
 		_:
 			sel = _choose_targets(m, pd)
 	sel = sel.slice(0, mx)
-	while sel.size() < mn:
-		for o in opts:
-			if not (o in sel):
-				sel.append(o)
-				break
-	m.submit_choice(sel)
-	return sel
+	for option in opts:
+		if sel.size() >= mn:
+			break
+		if option not in sel:
+			sel.append(option)
+	return sel if m.submit_choice(sel) else []
+
+
+static func _damage_assignment_score(card: CardInst, assigned: Dictionary, hostile: bool) -> float:
+	var left := card.remaining_hp() - int(assigned.get(card.uid, 0))
+	if card.is_base():
+		if left <= 1:
+			return 100.0 if hostile else -100.0
+		return 2.0 if hostile else minf(left * 0.75, 5.0)
+	var value := unit_value(card)
+	if hostile:
+		return value / maxf(1.0, left)
+	return -value if left <= 1 else 1.5 / maxf(1.0, value)
 
 
 static func _resource_rank(m: Match, p: int, c: CardInst) -> float:
@@ -231,9 +324,11 @@ static func _choose_targets(m: Match, pd: Dictionary) -> Array:
 	var scored: Array = []
 	for uid in pd["options"]:
 		var c := m.card(uid)
+		if not c:
+			continue
 		var s := 0.0
 		var mine := c.controller == p
-		if c.zone == "base":
+		if c.is_base():
 			s = (3.0 if not mine else -3.0) if hostile else (2.0 if mine else -2.0)
 		else:
 			var v := unit_value(c)
@@ -261,5 +356,7 @@ static func _choose_targets(m: Match, pd: Dictionary) -> Array:
 			break
 		if pair[0] <= 0.0 and out.size() >= int(pd["min"]):
 			break
+		if not Effects.selection_allowed(m, out + [pair[1]], e):
+			continue
 		out.append(pair[1])
 	return out

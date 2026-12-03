@@ -1,0 +1,2080 @@
+{
+  "episode": 6,
+  "roman": "VI",
+  "title": "Return of the Jedi",
+  "crawl": "A rescue on Tatooine leads to the final battle over Endor.",
+  "alignment": "heroism",
+  "chapters": [
+    {
+      "id": "ep6_ch1_palace",
+      "episode": 6,
+      "number": 1,
+      "title": "Rescue from Jabba's Palace",
+      "intro": "Infiltrate Jabba's palace, free Han, and get past the Sarlacc.",
+      "leader_options": [
+        "SOR_005",
+        "LAW_010",
+        "SEC_015",
+        "SHD_017"
+      ],
+      "base_sequence": [
+        "HMW_019"
+      ],
+      "starting_deck": [
+        "LAW_034",
+        "LAW_037",
+        "SOR_051",
+        "SOR_189",
+        "SOR_196",
+        "SOR_197",
+        "SOR_236",
+        "SOR_238",
+        "LAW_152",
+        "SEC_110",
+        "LAW_180",
+        "SOR_067",
+        "SOR_223",
+        "SOR_053",
+        "TWI_174",
+        "SHD_205",
+        "JTL_075",
+        "HMW_127"
+      ],
+      "reward_pool": [
+        "HMW_115",
+        "LAW_108",
+        "LAW_037",
+        "SOR_196",
+        "SHD_070",
+        "LOF_261"
+      ],
+      "arenas": [
+        "ground"
+      ],
+      "ruleset": "campaign",
+      "alignment": "heroism",
+      "base_hp_override": 30,
+      "unlocks_on_clear": [
+        "SOR_005",
+        "LAW_010",
+        "SEC_015",
+        "SHD_017"
+      ],
+      "two_leaders": true,
+      "board_theme": "saga_ep6_palace_at_sunset",
+      "player_extra_resources": 1,
+      "nodes": [
+        {
+          "id": "gate",
+          "title": "Jabba's Palace",
+          "desc": "Leia infiltrates in a Boushh disguise while the rescue party moves into position.",
+          "type": "fight",
+          "enemy": {
+            "name": "Palace Guards",
+            "hp": 14,
+            "deck": [
+              "LAW_159",
+              "LAW_218",
+              "SOR_247",
+              "SOR_181",
+              "LAW_197",
+              "LAW_159",
+              "LAW_218",
+              "SOR_247",
+              "SOR_181",
+              "LAW_197"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "scenes": [
+            "saga_ep6_droids_approach_palace"
+          ]
+        },
+        {
+          "id": "han",
+          "type": "event",
+          "title": "Free Han",
+          "desc": "Get Han out of the carbonite and into the rescue party.",
+          "event": {
+            "choices": [
+              {
+                "label": "Bring Han with you",
+                "effect": {
+                  "add_cards": [
+                    "LAW_037",
+                    "SHD_070"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep6_jabbas_court"
+          ]
+        },
+        {
+          "id": "barge",
+          "title": "Sail Barge Guards",
+          "desc": "Deal with guards and bounty hunters at the Great Pit.",
+          "type": "fight",
+          "enemy": {
+            "name": "Jabba's Retinue",
+            "hp": 15,
+            "deck": [
+              "SOR_247",
+              "LAW_214",
+              "LAW_197",
+              "SOR_181",
+              "LAW_218",
+              "SOR_247",
+              "LAW_214",
+              "LAW_197",
+              "SOR_181",
+              "LAW_218"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "standard"
+          }
+        },
+        {
+          "id": "supplies",
+          "type": "rest",
+          "title": "Rescue Supplies",
+          "desc": "Rearm before confronting the Sarlacc.",
+          "shop": true,
+          "offers": [
+            {
+              "id": "repair",
+              "label": "Repair up to 8 base damage",
+              "cost": 20,
+              "amount": 8
+            },
+            {
+              "id": "experience",
+              "label": "Give a unit Experience",
+              "cost": 20
+            }
+          ]
+        },
+        {
+          "id": "boss",
+          "title": "The Great Pit of Carkoon",
+          "desc": "Defeat the Sarlacc and escape Jabba's entourage.",
+          "type": "boss",
+          "enemy": {
+            "name": "Jabba's Entourage",
+            "hp": 26,
+            "deck": [
+              "SOR_247",
+              "LAW_214",
+              "LAW_218",
+              "LAW_159",
+              "SOR_247",
+              "LAW_214",
+              "LAW_218",
+              "LAW_159"
+            ],
+            "preplaced": [
+              {
+                "id": "LAW_163",
+                "ready": false,
+                "hp": 8
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "LAW_163"
+              ],
+              "text": "Defeat the Sarlacc.",
+              "objective_only": true
+            }
+          },
+          "ending": "Han and the rescue team escape the sail barge. Back with the fleet, the Rebels prepare to take down the shield on Endor.",
+          "player_extra_resources": 3,
+          "opening_leader_shield": true,
+          "on_clear": {
+            "message": "The rescue team escapes the sail barge."
+          },
+          "player_preplaced": [
+            {
+              "id": "LAW_108",
+              "ready": true,
+              "hp": 5,
+              "power": 3
+            },
+            {
+              "id": "SOR_196",
+              "ready": false,
+              "hp": 5,
+              "power": 3
+            }
+          ]
+        },
+        {
+          "id": "disguise",
+          "title": "A Bounty Hunter at the Door",
+          "desc": "Leia enters Jabba’s court disguised as Boushh, with Chewbacca as her prisoner.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Bargain with Jabba",
+                "effect": {
+                  "add_cards": [
+                    "HMW_115",
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Signal Lando in the gallery",
+                "effect": {
+                  "add_cards": [
+                    "LAW_108",
+                    "SOR_196"
+                  ]
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_ep6_jabbas_court"
+          ]
+        },
+        {
+          "id": "rancor",
+          "title": "Below the Throne Room",
+          "desc": "The trap door opens. Defeat Jabba’s rancor before the guards pull you back into the palace.",
+          "type": "objective",
+          "scenes": [
+            "saga_ep6_rancor_pit"
+          ],
+          "enemy": {
+            "name": "Jabba’s rancor",
+            "base": "HMW_019",
+            "hp": 13,
+            "deck": [
+              "SHD_138",
+              "LAW_151",
+              "LAW_250",
+              "SOR_176",
+              "SOR_176",
+              "SHD_138",
+              "LAW_151",
+              "LAW_250",
+              "SOR_176",
+              "LAW_151",
+              "LAW_250",
+              "SOR_176"
+            ],
+            "preplaced": [
+              {
+                "id": "SHD_091",
+                "ready": false,
+                "hp": 7,
+                "power": 3
+              }
+            ]
+          },
+          "objective": {
+            "type": "clear_wave",
+            "params": {
+              "targets": [
+                "SHD_091"
+              ],
+              "text": "Defeat Jabba’s rancor.",
+              "objective_only": true
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "on_clear": {
+            "heal": 5
+          }
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Guard Rotation",
+          "desc": "Lando tracks the guards changing posts.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Chewbacca",
+                "effect": {
+                  "add_cards": [
+                    "SOR_196"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "A Wookiee in the Cells",
+          "desc": "Chewie waits for a signal from Leia.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Keeper’s Spare Key",
+          "desc": "The rancor keeper sets down a ring of keys.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Lando Calrissian",
+                "effect": {
+                  "add_cards": [
+                    "LAW_108"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Loose Grate",
+          "desc": "The holding pen has another way out.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Constructed Lightsaber",
+                "effect": {
+                  "add_cards": [
+                    "LOF_261"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Sand Skiff Locker",
+          "desc": "There is one unlocked bin on the skiff.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Han Solo",
+                "effect": {
+                  "add_cards": [
+                    "LAW_037"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "A Signal from Artoo",
+          "desc": "Artoo moves to the upper deck with the equipment.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Resilient",
+                "effect": {
+                  "add_cards": [
+                    "SHD_070"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_tatooine_canyon"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "map": {
+        "rows": [
+          [
+            "gate",
+            "disguise"
+          ],
+          [
+            "han"
+          ],
+          [
+            "rancor"
+          ],
+          [
+            "barge"
+          ],
+          [
+            "supplies"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "gate": [
+            "han"
+          ],
+          "disguise": [
+            "han"
+          ],
+          "han": [
+            "rancor"
+          ],
+          "rancor": [
+            "barge"
+          ],
+          "barge": [
+            "supplies"
+          ],
+          "supplies": [
+            "boss"
+          ]
+        }
+      },
+      "next_chapter": "ep6_ch2_endor",
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "han",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "rancor",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "supplies",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ep6_ch2_endor",
+      "episode": 6,
+      "number": 2,
+      "title": "The Shield Generator",
+      "intro": "Infiltrate Endor, earn the Ewoks' trust, and destroy the shield generator.",
+      "leader_options": [
+        "SOR_017",
+        "SOR_009",
+        "HMW_009",
+        "SEC_015",
+        "HMW_014"
+      ],
+      "base_sequence": [
+        "HMW_023"
+      ],
+      "starting_deck": [
+        "SOR_198",
+        "SOR_189",
+        "SOR_196",
+        "SOR_236",
+        "SOR_238",
+        "ASH_034",
+        "HMW_163",
+        "HMW_116",
+        "HMW_257",
+        "ASH_166",
+        "HMW_177",
+        "SOR_067",
+        "SOR_240",
+        "LAW_254",
+        "TWI_174",
+        "TWI_256",
+        "JTL_075",
+        "HMW_127"
+      ],
+      "reward_pool": [
+        "HMW_116",
+        "HMW_177",
+        "HMW_257",
+        "HMW_163",
+        "ASH_034",
+        "LAW_180",
+        "LOF_215",
+        "LAW_201"
+      ],
+      "arenas": [
+        "ground"
+      ],
+      "ruleset": "campaign",
+      "alignment": "heroism",
+      "base_hp_override": 30,
+      "unlocks_on_clear": [
+        "SOR_017",
+        "SOR_009",
+        "HMW_009",
+        "SEC_015",
+        "HMW_014"
+      ],
+      "two_leaders": true,
+      "board_theme": "forest",
+      "player_extra_resources": 1,
+      "nodes": [
+        {
+          "id": "forest",
+          "title": "Forest Reconnaissance",
+          "desc": "Get the Rebel strike team past the Imperial scouts.",
+          "type": "fight",
+          "enemy": {
+            "name": "Endor Scouts",
+            "hp": 14,
+            "deck": [
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "ASH_176",
+              "TWI_256",
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "ASH_176",
+              "TWI_256"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "standard"
+          }
+        },
+        {
+          "id": "ewoks",
+          "type": "event",
+          "title": "Bright Tree Village",
+          "desc": "Recruit Ewoks and prepare the strike on the bunker.",
+          "event": {
+            "choices": [
+              {
+                "label": "Rally the Ewok warriors",
+                "effect": {
+                  "add_cards": [
+                    "ASH_034",
+                    "HMW_116",
+                    "HMW_177"
+                  ]
+                }
+              },
+              {
+                "label": "Rally the archers",
+                "effect": {
+                  "add_cards": [
+                    "HMW_257",
+                    "HMW_163",
+                    "ASH_166"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "patrol",
+          "title": "Bunker Perimeter",
+          "desc": "Force a route through the Imperial perimeter.",
+          "type": "fight",
+          "enemy": {
+            "name": "Bunker Patrol",
+            "hp": 16,
+            "deck": [
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "SOR_230",
+              "ASH_176",
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "SOR_230",
+              "ASH_176"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "standard"
+          }
+        },
+        {
+          "id": "cache",
+          "type": "rest",
+          "title": "Rebel Weapons Cache",
+          "desc": "Repair and take equipment to the bunker.",
+          "shop": true,
+          "offers": [
+            {
+              "id": "repair",
+              "label": "Repair up to 8 base damage",
+              "cost": 20,
+              "amount": 8
+            },
+            {
+              "id": "experience",
+              "label": "Give a unit Experience",
+              "cost": 20
+            }
+          ]
+        },
+        {
+          "id": "boss",
+          "title": "Shield Generator Complex",
+          "desc": "Destroy the bunker to drop the Death Star's shield.",
+          "type": "boss",
+          "enemy": {
+            "name": "Bunker Garrison",
+            "hp": 18,
+            "deck": [
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "ASH_176",
+              "SOR_230",
+              "SOR_234",
+              "SOR_128",
+              "HMW_107",
+              "HMW_108",
+              "ASH_176",
+              "SOR_230",
+              "SOR_234"
+            ],
+            "preplaced": [
+              {
+                "id": "HMW_107",
+                "ready": false
+              }
+            ],
+            "base": "JTL_020"
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "ending": "The shield generator is down. The strike team signals the fleet to move on the Death Star.",
+          "ending_scene": "saga_ep6_emperors_throne_room"
+        },
+        {
+          "id": "scouts",
+          "title": "The Speeder Pursuit",
+          "desc": "Stop the scouts before they can reach the shield generator.",
+          "type": "fight",
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "enemy": {
+            "name": "Imperial scouts",
+            "base": "HMW_023",
+            "hp": 12,
+            "deck": [
+              "SOR_128",
+              "SOR_128",
+              "SOR_132",
+              "SOR_132",
+              "SOR_130",
+              "SOR_130",
+              "SOR_230",
+              "SOR_230",
+              "SOR_128",
+              "SOR_128",
+              "SOR_130",
+              "SOR_230"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_128",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_preplaced": [
+            {
+              "id": "HMW_116",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "id": "tunnel",
+          "title": "The Service Entrance",
+          "desc": "Wicket guides the strike team to an alternate route into the shield complex.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Bring Ewok archers",
+                "effect": {
+                  "add_cards": [
+                    "HMW_257",
+                    "ASH_034"
+                  ]
+                }
+              },
+              {
+                "label": "Take the demolition kit",
+                "effect": {
+                  "add_cards": [
+                    "LAW_201",
+                    "LOF_215"
+                  ]
+                }
+              },
+              {
+                "label": "Rest the strike team",
+                "effect": {
+                  "heal": 8
+                }
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ]
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Follow Wicket",
+          "desc": "A guide offers to bring you to the village.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Ascension Cable",
+                "effect": {
+                  "add_cards": [
+                    "LOF_215"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Wicket",
+                "effect": {
+                  "add_cards": [
+                    "ASH_034"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Forest Lookout",
+          "desc": "A signal passes between the trees.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Ascension Cable",
+                "effect": {
+                  "add_cards": [
+                    "LOF_215"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "An Imperial Overlook",
+          "desc": "The scouts find a hidden post above the trail.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Thermal Detonator",
+                "effect": {
+                  "add_cards": [
+                    "LAW_201"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Ewok Archers",
+                "effect": {
+                  "add_cards": [
+                    "HMW_257"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "Bunker Shift Change",
+          "desc": "The garrison changes guards at the service door.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Thermal Detonator",
+                "effect": {
+                  "add_cards": [
+                    "LAW_201"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Ewok Ambush",
+          "desc": "The villagers prepare to strike the walkers.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Ascension Cable",
+                "effect": {
+                  "add_cards": [
+                    "LOF_215"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Champions of Endor",
+                "effect": {
+                  "add_cards": [
+                    "HMW_163"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Hand Signals",
+          "desc": "Han coordinates the final push with the village.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Ascension Cable",
+                "effect": {
+                  "add_cards": [
+                    "LOF_215"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "saga_endor_orbit"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "map": {
+        "rows": [
+          [
+            "forest"
+          ],
+          [
+            "ewoks"
+          ],
+          [
+            "patrol",
+            "scouts"
+          ],
+          [
+            "cache",
+            "tunnel"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "forest": [
+            "ewoks"
+          ],
+          "ewoks": [
+            "patrol",
+            "scouts"
+          ],
+          "patrol": [
+            "cache",
+            "tunnel"
+          ],
+          "scouts": [
+            "cache",
+            "tunnel"
+          ],
+          "cache": [
+            "boss"
+          ],
+          "tunnel": [
+            "boss"
+          ]
+        }
+      },
+      "next_chapter": "ep6_ch3_reactor",
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "ewoks",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "patrol",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "cache",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ep6_ch3_reactor",
+      "episode": 6,
+      "number": 3,
+      "title": "Destruction of Death Star II",
+      "intro": "Survive the Imperial trap and strike the reactor when the shield drops.",
+      "leader_options": [
+        "JTL_003",
+        "JTL_016",
+        "JTL_008"
+      ],
+      "base_sequence": [
+        "JTL_026"
+      ],
+      "starting_deck": [
+        "SHD_204",
+        "SOR_237",
+        "LAW_253",
+        "SEC_213",
+        "JTL_051",
+        "JTL_095",
+        "ASH_078",
+        "JTL_199",
+        "SOR_144",
+        "JTL_101",
+        "JTL_149",
+        "JTL_093",
+        "JTL_076",
+        "JTL_075",
+        "JTL_123",
+        "SOR_125",
+        "JTL_171",
+        "JTL_172"
+      ],
+      "reward_pool": [
+        "JTL_093",
+        "ASH_037",
+        "ASH_153",
+        "ASH_157",
+        "ASH_043",
+        "JTL_122",
+        "JTL_092",
+        "JTL_120"
+      ],
+      "arenas": [
+        "space"
+      ],
+      "ruleset": "campaign",
+      "alignment": "heroism",
+      "base_hp_override": 30,
+      "unlocks_on_clear": [
+        "JTL_003",
+        "JTL_016",
+        "JTL_008"
+      ],
+      "two_leaders": true,
+      "lando_space_campaign": true,
+      "board_theme": "space",
+      "player_extra_resources": 2,
+      "nodes": [
+        {
+          "id": "trap",
+          "title": "It's a Trap!",
+          "desc": "The shield is still up. Hold the fleet together while the Imperial ships close.",
+          "type": "objective",
+          "enemy": {
+            "name": "Imperial Fleet",
+            "hp": 26,
+            "deck": [
+              "SOR_132",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "JTL_033",
+              "SOR_132",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "JTL_033"
+            ],
+            "preplaced": [
+              {
+                "id": "ASH_215",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 4,
+              "text": "Hold the fleet for four rounds until the shield drops.",
+              "objective_only": true
+            }
+          },
+          "player_preplaced": [
+            {
+              "id": "SHD_204",
+              "ready": true
+            }
+          ],
+          "deploy_from_deck": [
+            "SHD_204"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "shield_drop",
+          "type": "event",
+          "title": "The Shield Is Down",
+          "desc": "The Endor strike team destroys the generator.",
+          "event": {
+            "choices": [
+              {
+                "label": "Bring Nien Nunb aboard",
+                "effect": {
+                  "add_cards": [
+                    "JTL_093"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "fleet",
+          "title": "Imperial Fleet Screen",
+          "desc": "Break through the fleet before the reactor run.",
+          "type": "fight",
+          "enemy": {
+            "name": "Fleet Screen",
+            "hp": 15,
+            "deck": [
+              "JTL_033",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "SOR_132",
+              "JTL_033",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "SOR_132"
+            ],
+            "preplaced": []
+          },
+          "objective": {
+            "type": "standard"
+          }
+        },
+        {
+          "id": "refit",
+          "type": "rest",
+          "title": "Fleet Refit",
+          "desc": "Prepare for the final push into the station.",
+          "shop": true,
+          "offers": [
+            {
+              "id": "repair",
+              "label": "Repair up to 8 base damage",
+              "cost": 20,
+              "amount": 8
+            },
+            {
+              "id": "experience",
+              "label": "Give a unit Experience",
+              "cost": 20
+            }
+          ]
+        },
+        {
+          "id": "boss",
+          "title": "Into the Reactor",
+          "desc": "Fly through the station and destroy the reactor.",
+          "type": "boss",
+          "enemy": {
+            "name": "Death Star II",
+            "hp": 16,
+            "deck": [
+              "SOR_132",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "JTL_033",
+              "SOR_132",
+              "ASH_215",
+              "LAW_175",
+              "SHD_082",
+              "JTL_033"
+            ],
+            "preplaced": [
+              {
+                "id": "JTL_033",
+                "ready": false
+              }
+            ],
+            "base": "KYB_003"
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "ending": "Vader turns against the Emperor to save Luke. Luke escapes before the Falcon and the surviving fighters destroy the reactor."
+        },
+        {
+          "id": "starfighters",
+          "title": "Break the TIE Screen",
+          "desc": "Use the gap in the fleet screen to clear a path for the Falcon.",
+          "type": "fight",
+          "scenes": [
+            "space"
+          ],
+          "enemy": {
+            "name": "TIE squadrons",
+            "base": "JTL_026",
+            "hp": 14,
+            "deck": [
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "JTL_034",
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "JTL_034",
+              "SOR_132",
+              "SOR_130",
+              "SOR_230",
+              "SOR_132"
+            ],
+            "preplaced": [
+              {
+                "id": "SOR_132",
+                "ready": false
+              }
+            ]
+          },
+          "objective": {
+            "type": "standard"
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "space"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          }
+        },
+        {
+          "id": "throne",
+          "title": "The Emperor’s Throne Room",
+          "desc": "Luke refuses the Emperor. Survive four rounds against Vader and Palpatine while the fleet fights outside.",
+          "type": "objective",
+          "scenes": [
+            "saga_ep6_emperors_throne_room"
+          ],
+          "enemy": {
+            "name": "The Emperor",
+            "base": "JTL_026",
+            "hp": 20,
+            "deck": [
+              "SOR_128",
+              "SOR_128",
+              "SOR_128",
+              "SOR_128",
+              "SHD_070",
+              "SHD_070",
+              "SOR_128",
+              "SOR_128",
+              "SHD_070",
+              "SOR_128",
+              "SOR_128",
+              "SOR_128"
+            ],
+            "preplaced": [
+              {
+                "id": "ASH_243",
+                "ready": false,
+                "hp": 7,
+                "power": 3
+              },
+              {
+                "id": "SOR_135",
+                "ready": false,
+                "hp": 8,
+                "power": 2
+              }
+            ]
+          },
+          "objective": {
+            "type": "survive_n",
+            "params": {
+              "rounds": 4,
+              "objective_only": true,
+              "text": "Keep Luke alive for four rounds."
+            }
+          },
+          "reward_tier": 1,
+          "arenas": [
+            "ground"
+          ],
+          "battle_rules": {
+            "deck_out_damage": 0
+          },
+          "player_leader": "ASH_005",
+          "player_support": "",
+          "player_name": "Luke Skywalker",
+          "lando_space_campaign": false,
+          "player_deck": [
+            "SOR_053",
+            "SOR_053",
+            "LOF_261",
+            "LOF_261",
+            "SHD_070",
+            "SHD_070",
+            "LOF_090",
+            "LOF_090",
+            "TWI_122",
+            "TWI_122",
+            "LOF_053",
+            "LOF_053",
+            "LOF_196",
+            "LOF_196",
+            "LOF_193",
+            "LOF_193",
+            "LOF_094",
+            "LOF_094",
+            "TWI_052",
+            "TWI_052"
+          ],
+          "opening_leader_shield": true,
+          "player_extra_resources": 4
+        },
+        {
+          "id": "optional_1_1",
+          "title": "Keep Them Close",
+          "desc": "The fleet closes with the destroyers to avoid the station’s superlaser.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take All Wings Report In",
+                "effect": {
+                  "add_cards": [
+                    "JTL_122"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Red Leader",
+                "effect": {
+                  "add_cards": [
+                    "ASH_037"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_1_2",
+          "title": "Shield Telemetry",
+          "desc": "Ackbar’s crew waits for a signal from the Endor strike team.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take All Wings Report In",
+                "effect": {
+                  "add_cards": [
+                    "JTL_122"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_1",
+          "title": "Cover the Frigates",
+          "desc": "Green Squadron can keep the screening ships alive.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Scramble Fighters",
+                "effect": {
+                  "add_cards": [
+                    "JTL_092"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Green Leader",
+                "effect": {
+                  "add_cards": [
+                    "ASH_153"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_2_2",
+          "title": "A Gap in the Fleet",
+          "desc": "A destroyer turns away from the station.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Scramble Fighters",
+                "effect": {
+                  "add_cards": [
+                    "JTL_092"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_1",
+          "title": "Reactor Approach",
+          "desc": "The Falcon and the fighters split up to enter the station.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Patch up the commander",
+                "effect": {
+                  "heal": 7
+                }
+              },
+              {
+                "label": "Take Dorsal Turret",
+                "effect": {
+                  "add_cards": [
+                    "JTL_120"
+                  ]
+                }
+              },
+              {
+                "label": "Recruit Nien Nunb",
+                "effect": {
+                  "add_cards": [
+                    "JTL_093"
+                  ]
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        },
+        {
+          "id": "optional_3_2",
+          "title": "Struck by Debris",
+          "desc": "Nien Nunb finds a route around a collapsed tunnel.",
+          "type": "event",
+          "event": {
+            "choices": [
+              {
+                "label": "Trade for supplies",
+                "effect": {
+                  "credits": 20
+                }
+              },
+              {
+                "label": "Take Dorsal Turret",
+                "effect": {
+                  "add_cards": [
+                    "JTL_120"
+                  ]
+                }
+              },
+              {
+                "label": "Brace for the next fight",
+                "effect": {
+                  "base_hp_bonus": 2
+                },
+                "outcomes": [
+                  {
+                    "weight": 3,
+                    "effect": {
+                      "message": "The contact keeps their word."
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "effect": {
+                      "base_damage": 1,
+                      "message": "A patrol spots the exchange."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "scenes": [
+            "space"
+          ],
+          "optional_choice": true
+        }
+      ],
+      "map": {
+        "rows": [
+          [
+            "trap"
+          ],
+          [
+            "shield_drop"
+          ],
+          [
+            "fleet",
+            "starfighters"
+          ],
+          [
+            "throne"
+          ],
+          [
+            "refit"
+          ],
+          [
+            "boss"
+          ]
+        ],
+        "edges": {
+          "trap": [
+            "shield_drop"
+          ],
+          "shield_drop": [
+            "fleet",
+            "starfighters"
+          ],
+          "fleet": [
+            "throne"
+          ],
+          "starfighters": [
+            "throne"
+          ],
+          "throne": [
+            "refit"
+          ],
+          "refit": [
+            "boss"
+          ]
+        }
+      },
+      "route_version": 1,
+      "treasures": [
+        "field_supplies",
+        "reserve_power",
+        "veteran_briefing"
+      ],
+      "choice_slots": [
+        {
+          "before": "shield_drop",
+          "events": [
+            "optional_1_1",
+            "optional_1_2"
+          ]
+        },
+        {
+          "before": "fleet",
+          "events": [
+            "optional_2_1",
+            "optional_2_2"
+          ]
+        },
+        {
+          "before": "refit",
+          "events": [
+            "optional_3_1",
+            "optional_3_2"
+          ]
+        }
+      ]
+    }
+  ],
+  "treasures": {
+    "field_supplies": {
+      "name": "Field Supplies",
+      "desc": "Start each battle with one extra card.",
+      "effect": {
+        "extra_hand": 1
+      }
+    },
+    "reserve_power": {
+      "name": "Reserve Power Cell",
+      "desc": "Start each battle with one extra resource.",
+      "effect": {
+        "extra_resources": 1
+      }
+    },
+    "veteran_briefing": {
+      "name": "Veteran Briefing",
+      "desc": "Give your first unit Experience in each battle.",
+      "effect": {
+        "first_unit_experience": 1
+      }
+    }
+  }
+}
